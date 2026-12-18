@@ -12,6 +12,8 @@
   <ItemGroup>
     <EmbeddedResource Include="Content\pubsub-host.js" LogicalName="Widgt.AspNetCore.pubsub-host.js" />
     <EmbeddedResource Include="Content\widget-runtime.js" LogicalName="Widgt.AspNetCore.widget-runtime.js" />
+    <EmbeddedResource Include="Content\widgt-widget.js" LogicalName="Widgt.AspNetCore.widgt-widget.js" />
+    <EmbeddedResource Include="Content\signalr.min.js" LogicalName="Widgt.AspNetCore.signalr.min.js" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Widgt.Server.Tests" />

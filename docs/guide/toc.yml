@@ -16,6 +16,8 @@
     href: managing-widgets.md
   - name: Embedding widgets
     href: embedding.md
+  - name: Embedding with one tag
+    href: host-component.md
   - name: Features
     href: features.md
   - name: Widgets talking to each other

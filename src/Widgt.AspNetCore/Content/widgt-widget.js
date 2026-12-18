@@ -1,0 +1,395 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2014-2026 Matt Channer
+//
+// <widgt-widget server="https://widgets.example.com" slug="example-org-widgt-life"></widgt-widget>
+//
+// Embeds a deployed widget in any page: sizes its frame from the manifest, picks the language, sandboxes it, reloads it
+// when it is redeployed, and joins the page's pub/sub broker. Load it with
+// <script src="https://widgets.example.com/widgt/_host/widgt-widget.js"></script>.
+//
+// Attributes: server and slug (required), lang, sandbox, width, height, live ("false" turns reloading off).
+// Events (bubbling, detail.widget is the widget as the API describes it): widgt-load, widgt-updated, widgt-removed,
+// widgt-error (detail.message says what went wrong).
+(function () {
+  "use strict";
+
+  if (customElements.get("widgt-widget")) return;
+
+  const defaultSandbox = "allow-scripts allow-same-origin allow-forms allow-popups";
+  const defaultSize = { width: 300, height: 200 };
+
+  const styles = `
+    :host { display: inline-block; vertical-align: top; }
+    :host([hidden]) { display: none; }
+    iframe { display: block; width: 100%; height: 100%; border: 0; }
+    .note {
+      box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 0.75em;
+      font: 0.9em/1.4 system-ui, sans-serif; color: #5c5850; background: #f4f3ef;
+      border: 1px dashed #c9c5bc; overflow: auto;
+    }`;
+
+  // The server's base URL, always ending in "/", so API and widget paths resolve under it.
+  function baseOf(server) {
+    const url = new URL(server, document.baseURI);
+    if (!url.pathname.endsWith("/")) url.pathname += "/";
+    url.search = "";
+    url.hash = "";
+    return url;
+  }
+
+  // The widget's start page, with locales/{lang}/ after /{slug}/ when a language is chosen.
+  function frameUrl(widget, base, lang) {
+    const url = new URL(widget.startFilePath, base);
+    if (lang) {
+      const marker = `/${widget.slug}/`;
+      const at = url.pathname.indexOf(marker);
+      if (at >= 0) {
+        const end = at + marker.length;
+        url.pathname = `${url.pathname.slice(0, end)}locales/${encodeURIComponent(lang)}/${url.pathname.slice(end)}`;
+      }
+    }
+    return url;
+  }
+
+  // The scripts this file came from: the SignalR client is served next to it.
+  const scriptUrl = document.currentScript && document.currentScript.src;
+
+  // Connected elements, so the broker can reach frames inside their shadow roots.
+  const elements = new Set();
+
+  // One broker per document, created now, before any widget frame can load. The page can use it too.
+  const broker = window.WidgtPubSub
+    ? window.WidgtPubSub.createBroker({
+        frames: () => [
+          ...document.querySelectorAll("iframe"),
+          ...Array.from(elements, (element) => element.frame).filter(Boolean),
+        ],
+      })
+    : null;
+  window.WidgtHost = Object.freeze({ broker });
+
+  const deployed = Symbol("deployed");
+  const undeployed = Symbol("undeployed");
+  const connected = Symbol("connected");
+  const lost = Symbol("lost");
+
+  let signalRLoading = null;
+  function loadSignalR(base) {
+    if (window.signalR) return Promise.resolve();
+    if (!signalRLoading) {
+      signalRLoading = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = scriptUrl ? new URL("signalr.min.js", scriptUrl).toString() : new URL("widgt/_host/signalr.min.js", base).toString();
+        script.onload = () => resolve();
+        script.onerror = () => {
+          signalRLoading = null;
+          reject(new Error("The SignalR client could not be loaded."));
+        };
+        document.head.append(script);
+      });
+    }
+    return signalRLoading;
+  }
+
+  // One hub connection per server, shared by its elements and stopped when the last one leaves. It never gives up:
+  // a long-lived page outlasts a server restart, and catches up on what it missed when it reconnects.
+  const hubs = new Map();
+  const retryDelays = [0, 1000, 2000, 5000];
+  const retryPolicy = { nextRetryDelayInMilliseconds: (context) => retryDelays[context.previousRetryCount] ?? 10000 };
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  function join(element, base) {
+    const key = base.href;
+    let hub = hubs.get(key);
+    if (!hub) {
+      hub = { elements: new Set(), connection: null, live: false };
+      hubs.set(key, hub);
+      start(hub, key, base);
+    }
+    hub.elements.add(element);
+    if (hub.live) element[connected](false);
+    return key;
+  }
+
+  async function start(hub, key, base) {
+    const current = () => hubs.get(key) === hub && hub.elements.size > 0;
+    for (let attempt = 0; hubs.get(key) === hub; attempt++) {
+      try {
+        await loadSignalR(base);
+        if (!hub.connection) hub.connection = connect(hub, key, base);
+        await hub.connection.start();
+        if (!current()) {
+          hub.connection.stop();
+          return;
+        }
+        hub.live = true;
+        // Anything after the first attempt may have missed deployments while the server was away.
+        hub.elements.forEach((e) => e[connected](attempt > 0));
+        return;
+      } catch {
+        await wait(retryPolicy.nextRetryDelayInMilliseconds({ previousRetryCount: attempt + 1 }));
+      }
+    }
+  }
+
+  function connect(hub, key, base) {
+    const connection = new window.signalR.HubConnectionBuilder()
+      .withUrl(new URL("hubs/widgt", base).toString())
+      .withAutomaticReconnect(retryPolicy)
+      .build();
+    connection.on("WidgetDeployed", (widgetId, slug) => hub.elements.forEach((e) => e[deployed](slug)));
+    connection.on("WidgetUndeployed", (widgetId, slug) => hub.elements.forEach((e) => e[undeployed](slug)));
+    connection.onreconnecting(() => {
+      hub.live = false;
+      hub.elements.forEach((e) => e[lost]());
+    });
+    connection.onreconnected(() => {
+      hub.live = true;
+      hub.elements.forEach((e) => e[connected](true));
+    });
+    connection.onclose(() => {
+      hub.live = false;
+      hub.elements.forEach((e) => e[lost]());
+      // Closed by leave() when the last element went; otherwise start again.
+      if (hubs.get(key) === hub && hub.elements.size > 0) start(hub, key, base);
+    });
+    return connection;
+  }
+
+  function leave(element, key) {
+    const hub = key && hubs.get(key);
+    if (!hub) return;
+    hub.elements.delete(element);
+    if (hub.elements.size === 0) {
+      hubs.delete(key);
+      hub.connection?.stop();
+    }
+  }
+
+  function positive(value) {
+    const number = Number(value);
+    return value != null && value !== "" && Number.isFinite(number) && number > 0 ? number : null;
+  }
+
+  class WidgtWidget extends HTMLElement {
+    static get observedAttributes() {
+      return ["server", "slug", "lang", "sandbox", "width", "height", "live"];
+    }
+
+    #root;
+    #size;
+    #frame = null;
+    #widget = null;
+    // Bumped on every load and disconnect, so a slow answer for an old slug or server is ignored.
+    #generation = 0;
+    #hub = null;
+    #live = false;
+
+    constructor() {
+      super();
+      this.#root = this.attachShadow({ mode: "open" });
+      const style = document.createElement("style");
+      style.textContent = styles;
+      // :host rules lose to the page's own CSS, so a page can still size the element itself.
+      this.#size = document.createElement("style");
+      this.#root.append(style, this.#size);
+      this.#applySize();
+    }
+
+    /** The widget as the API describes it, or null until it has loaded. */
+    get widget() {
+      return this.#widget;
+    }
+
+    /** The widget's frame, or null when there is none. */
+    get frame() {
+      return this.#frame;
+    }
+
+    /** True once the element is listening for redeployments. */
+    get liveConnected() {
+      return this.#live;
+    }
+
+    connectedCallback() {
+      elements.add(this);
+      this.#load();
+    }
+
+    disconnectedCallback() {
+      this.#generation++;
+      elements.delete(this);
+      this.#leave();
+    }
+
+    #leave() {
+      leave(this, this.#hub);
+      this.#hub = null;
+      this.#live = false;
+    }
+
+    [connected](catchUp) {
+      this.#live = true;
+      // Deployments while disconnected weren't announced: look again, and reload only if something changed.
+      if (catchUp) this.#load(true, true);
+    }
+
+    [lost]() {
+      this.#live = false;
+    }
+
+    // Matched on the slug asked for, so a widget that was removed, or wasn't deployed yet, appears when it is.
+    [deployed](slug) {
+      if (this.getAttribute("slug") === slug) this.#load(true);
+    }
+
+    [undeployed](slug) {
+      if (this.getAttribute("slug") !== slug || !this.#widget) return;
+      const widget = this.#widget;
+      this.#generation++;
+      this.#widget = null;
+      this.#showNote("This widget was removed.");
+      this.#emit("widgt-removed", { widget });
+    }
+
+    attributeChangedCallback(name, oldValue, newValue) {
+      if (!this.isConnected || oldValue === newValue) return;
+      if (name === "width" || name === "height") {
+        this.#applySize();
+      } else if (name === "sandbox") {
+        if (this.#frame) this.#load();
+      } else {
+        this.#load();
+      }
+    }
+
+    /** Fetches the widget again and reloads its frame. */
+    reload() {
+      return this.#load();
+    }
+
+    #applySize() {
+      const widget = this.#widget || {};
+      const width = positive(this.getAttribute("width")) ?? positive(widget.width) ?? defaultSize.width;
+      const height = positive(this.getAttribute("height")) ?? positive(widget.height) ?? defaultSize.height;
+      this.#size.textContent = `:host { width: ${width}px; height: ${height}px; }`;
+    }
+
+    #emit(type, detail) {
+      this.dispatchEvent(new CustomEvent(type, { bubbles: true, composed: true, detail }));
+    }
+
+    #showNote(text) {
+      this.#frame?.remove();
+      this.#frame = null;
+      this.#root.querySelector(".note")?.remove();
+      const note = document.createElement("p");
+      note.className = "note";
+      note.setAttribute("role", "status");
+      note.textContent = text;
+      this.#root.append(note);
+    }
+
+    #fail(message) {
+      this.#widget = null;
+      this.#showNote(message);
+      this.#emit("widgt-error", { widget: null, message });
+    }
+
+    async #load(updated = false, onlyIfChanged = false) {
+      const generation = ++this.#generation;
+      const server = this.getAttribute("server");
+      const slug = this.getAttribute("slug");
+      if (!server || !slug) {
+        this.#fail("<widgt-widget> needs both a server and a slug attribute.");
+        return;
+      }
+
+      let base;
+      try {
+        base = baseOf(server);
+      } catch {
+        this.#fail(`"${server}" is not a server address.`);
+        return;
+      }
+      // Listening starts now, before the widget is found, so one that isn't deployed yet appears when it is.
+      this.#listen(base);
+
+      let response;
+      try {
+        response = await fetch(new URL(`api/widgt/${encodeURIComponent(slug)}`, base), {
+          headers: { Accept: "application/json" },
+        });
+      } catch {
+        if (generation !== this.#generation) return;
+        this.#fail(
+          `Could not reach ${base.origin}. If this page is on another origin, add it to Widgt:Security:CorsOrigins on that server.`
+        );
+        return;
+      }
+      if (generation !== this.#generation) return;
+
+      if (response.status === 404) {
+        if (onlyIfChanged && !this.#widget) return;
+        if (onlyIfChanged && this.#widget) {
+          const widget = this.#widget;
+          this.#widget = null;
+          this.#showNote("This widget was removed.");
+          this.#emit("widgt-removed", { widget });
+          return;
+        }
+        this.#fail(`No widget called "${slug}" is deployed on ${base.origin}.`);
+        return;
+      }
+      if (!response.ok) {
+        this.#fail(`${base.origin} answered ${response.status} when asked for "${slug}".`);
+        return;
+      }
+
+      const widget = await response.json();
+      if (generation !== this.#generation) return;
+      if (onlyIfChanged && this.#widget && this.#widget.deployedAt === widget.deployedAt) return;
+      this.#show(widget, base, updated);
+    }
+
+    // Joins the server's hub, unless live="false", leaving any other server's.
+    #listen(base) {
+      const wanted = this.getAttribute("live") !== "false" ? base.href : null;
+      if (wanted === this.#hub) return;
+      this.#leave();
+      if (wanted) this.#hub = join(this, base);
+    }
+
+    #show(widget, base, updated) {
+      this.#widget = widget;
+      this.#applySize();
+      this.#root.querySelector(".note")?.remove();
+      if (!widget.startFilePath) {
+        this.#showNote(`${widget.name || widget.slug} has no start page.`);
+        return;
+      }
+
+      // A new frame for each load: changing a sandbox only applies to the frame's next navigation.
+      const frame = document.createElement("iframe");
+      frame.title = widget.name || widget.slug;
+      frame.dataset.widgt = widget.slug;
+      frame.setAttribute("sandbox", this.getAttribute("sandbox") ?? defaultSandbox);
+      frame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+      let first = true;
+      frame.addEventListener("load", () => {
+        this.#emit(updated && first ? "widgt-updated" : "widgt-load", { widget: this.#widget });
+        first = false;
+      });
+      const url = frameUrl(widget, base, this.getAttribute("lang"));
+      // A new query after a redeploy, so the browser fetches the new files rather than cached ones.
+      if (updated) url.searchParams.set("v", widget.deployedAt || String(Date.now()));
+      frame.src = url.toString();
+
+      this.#frame?.remove();
+      this.#frame = frame;
+      this.#root.append(frame);
+    }
+  }
+
+  customElements.define("widgt-widget", WidgtWidget);
+})();
