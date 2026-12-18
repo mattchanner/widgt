@@ -7,7 +7,8 @@ Widgt.
 | --- | --- |
 | `bubble-blast.wgt` | A real app: [Bubble Blast](https://github.com/mattchanner/bubble-blast-clone), a React + Vite game, built and packaged unchanged. Saves progress in `localStorage`. |
 | `world-clocks.wgt` | Localization. `config.xml` has French and German names and descriptions, and `strings.js` has copies in `locales/fr/` and `locales/de/`, so the cities and text change with the language. |
-| `life.wgt` | Live updates. Change a colour in `src/life/life.css`, repack, and redeploy: a pinned tile on the dashboard reloads by itself. |
+| `life.wgt` | Live updates. Change a colour in `src/life/life.css`, repack, and redeploy: a pinned tile on the dashboard reloads by itself. With pub/sub it publishes `life.state` and obeys `life.command`. |
+| `messages.wgt` | Pub/sub between widgets. It lists every message the widgets on the page send each other, and sends your own (try `random` to `life.command`). |
 | `proverbs.wgt` | Server side features. It requires the `proverbs` feature, whose Smolt script (`src/Widgt.Server/features/proverbs`) answers `api/proverb`. |
 
 ## Changing a widget

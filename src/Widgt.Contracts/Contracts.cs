@@ -64,4 +64,13 @@ public static class WidgtProtocol
 
     /// <summary>The hub method name for <see cref="IWidgtHubClient.WidgetUndeployed"/>.</summary>
     public const string WidgetUndeployed = nameof(IWidgtHubClient.WidgetUndeployed);
+
+    /// <summary>The name of the feature that lets widgets publish and subscribe to messages.</summary>
+    public const string PubSubFeature = "http://widgt.com/pubsub";
+
+    /// <summary>
+    /// The path, under the widget path prefix, of the pub/sub broker script for pages that host widgets. With the
+    /// default prefix it is <c>/widgt/_host/pubsub.js</c>. No widget slug can start with an underscore.
+    /// </summary>
+    public const string PubSubHostScript = "_host/pubsub.js";
 }

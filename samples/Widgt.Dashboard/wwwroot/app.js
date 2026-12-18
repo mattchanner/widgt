@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
-// A host application embedding Widgt widgets. It shows the three things an embedding app needs:
+// A host application embedding Widgt widgets. It shows the four things an embedding app needs:
 //   1. read the widget list from the API (cross origin, so the Widgt server must list this origin in CorsOrigins),
 //   2. embed each widget in a sandboxed iframe at the size the widget declares,
-//   3. follow the SignalR hub so the board updates when widgets are deployed, redeployed or removed.
+//   3. follow the SignalR hub so the board updates when widgets are deployed, redeployed or removed,
+//   4. run the pub/sub broker, so widgets using the http://widgt.com/pubsub feature can message each other.
 
 const { widgtServer } = await (await fetch("config.json")).json();
 
@@ -166,6 +167,7 @@ function updateTile(tile) {
         : `${width} × ${height} (no size declared)`;
 
     frame.title = displayName(widget);
+    frame.dataset.widgt = widget.slug;
     const src = frameUrl(widget);
     if (frame.dataset.src !== src) {
         frame.dataset.src = src;
@@ -257,6 +259,26 @@ async function refresh(reason) {
     }
 
     if (reason) log(reason);
+}
+
+/** Loads a classic script and waits for it. */
+function loadScript(src) {
+    return new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = src;
+        script.onload = resolve;
+        script.onerror = () => reject(new Error(`could not load ${src}`));
+        document.head.append(script);
+    });
+}
+
+// Pub/sub between widgets. The broker must be listening before the first frame loads, or that widget's subscriptions
+// are missed. "/widgt" is the server's default Widgt:WidgetPathPrefix.
+try {
+    await loadScript(serverUrl("/widgt/_host/pubsub.js"));
+    WidgtPubSub.createBroker({ root: elements.board });
+} catch (error) {
+    log(`Widgets can't message each other: ${error.message}`);
 }
 
 // Live updates. Credentials are off because the board doesn't need cookies, and the server's CORS policy doesn't

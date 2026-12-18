@@ -112,7 +112,8 @@ and leave it out of widgets that a host already reloads.
 
 `samples/Widgt.Dashboard` is a working example of everything on this page, in about 300 lines of plain JavaScript
 with no build step. It runs on its own origin, lists the widgets in a catalogue, pins them to a board at their
-declared size, remembers the board in `localStorage`, has a language picker and follows the hub. Pinned widgets
+declared size, remembers the board in `localStorage`, has a language picker, follows the hub and runs the
+[pub/sub broker](pubsub.md) so widgets can message each other. Pinned widgets
 flash when they are redeployed and show when they have been removed.
 
 ```bash
