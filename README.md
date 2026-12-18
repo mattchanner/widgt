@@ -155,8 +155,7 @@ dotnet tool restore && dotnet ef migrations add <Name> -p src/Widgt.Data -s src/
 
 Every warning is an error, and C# is formatted by [CSharpier](https://csharpier.com). Your first build installs a
 [Husky.Net](https://alirezanet.github.io/Husky.Net/) pre-commit hook that formats the C# and MSBuild files you commit
-(set `HUSKY=0` to build without installing it). The hook stages each file it formats again in full, so a file you
-staged only in part is committed whole. To format everything, run `dotnet tool restore && dotnet csharpier format .`;
+(set `HUSKY=0` to build without installing it). To format everything, run `dotnet tool restore && dotnet csharpier format .`;
 CI runs `dotnet csharpier check .`. The commit
 that first formatted everything is listed in `.git-blame-ignore-revs`; to skip it in `git blame`, run
 `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
