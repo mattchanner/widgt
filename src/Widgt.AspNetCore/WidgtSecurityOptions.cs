@@ -35,4 +35,12 @@ public sealed class WidgtSecurityOptions
     /// <c>sandbox allow-scripts allow-forms</c>. Empty adds none. See <see href="https://mattchanner.github.io/widgt/docs/guide/hosting-untrusted-widgets.html">Hosting untrusted widgets</see>.
     /// </summary>
     public string? WidgetContentSecurityPolicy { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether each widget may load from and connect to only its own server and the
+    /// origins it declares with <c>&lt;access origin&gt;</c>, enforced with a Content-Security-Policy header. Sent
+    /// alongside <see cref="WidgetContentSecurityPolicy"/>; a widget declaring <c>origin="*"</c> is not limited. Off by
+    /// default so existing widgets keep working. See <see href="https://mattchanner.github.io/widgt/docs/guide/hosting-untrusted-widgets.html#limit-where-widgets-connect">Limit where widgets connect</see>.
+    /// </summary>
+    public bool EnforceAccessRequests { get; set; }
 }

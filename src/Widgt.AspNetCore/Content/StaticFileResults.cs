@@ -16,7 +16,12 @@ internal static class StaticFileResults
     /// Returns the file, supporting conditional requests (ETag / Last-Modified) and ranges. Responses must be
     /// revalidated on every use because redeploying a widget replaces its files in place.
     /// </summary>
-    public static IResult File(HttpContext context, string path, string? contentSecurityPolicy, bool variesByLanguage)
+    public static IResult File(
+        HttpContext context,
+        string path,
+        IReadOnlyList<string?> contentSecurityPolicies,
+        bool variesByLanguage
+    )
     {
         var info = new FileInfo(path);
         var headers = context.Response.Headers;
@@ -26,8 +31,12 @@ internal static class StaticFileResults
         headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
         if (variesByLanguage)
             headers.Vary = HeaderNames.AcceptLanguage;
-        if (!string.IsNullOrWhiteSpace(contentSecurityPolicy))
-            headers.ContentSecurityPolicy = contentSecurityPolicy;
+        // Browsers enforce every policy they are sent, so two headers allow only what both allow.
+        foreach (var policy in contentSecurityPolicies)
+        {
+            if (!string.IsNullOrWhiteSpace(policy))
+                headers.Append(HeaderNames.ContentSecurityPolicy, policy);
+        }
 
         var lastModified = new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero);
         var etag = new EntityTagHeaderValue($"\"{info.Length:x}-{info.LastWriteTimeUtc.Ticks:x}\"");

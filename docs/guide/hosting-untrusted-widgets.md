@@ -56,6 +56,35 @@ the next best language when there is no French copy.
 Note that a sandboxed widget has an opaque origin, so its requests to Widgt (including the live reload hub) are cross
 origin. Add the widget host to `Widgt:Security:CorsOrigins`, or omit the live reload feature for sandboxed widgets.
 
+### Limit where widgets connect
+
+Widgets declare the outside origins they use in their manifest, as the W3C
+[access request policy](https://www.w3.org/TR/widgets-access/) describes:
+
+```xml
+<access origin="https://api.example.com"/>
+<access origin="https://example.com" subdomains="true"/>
+```
+
+Set `Widgt:Security:EnforceAccessRequests` to `true` and Widgt holds each widget to those declarations, with a
+second Content-Security-Policy header on its files. A widget can then load scripts, styles, images, fonts and media
+from, connect to, frame and post forms to only its own Widgt server and the origins it declared. `subdomains="true"`
+also allows any subdomain of the origin. Inline scripts and styles keep working.
+
+- A widget declaring `<access origin="*"/>` asks for everything and is not limited.
+- An `origin` that isn't a `scheme://host[:port]` origin, such as `example.com`, is ignored, and deploying the
+  widget reports a warning naming it.
+- The header is sent alongside `WidgetContentSecurityPolicy`, if you set one; the browser applies both.
+
+It is off by default, so existing widgets that never declared their origins keep working. Turn it on once your
+widgets declare what they use, so a careless or compromised widget can't quietly load code from, or post data to,
+servers it never declared.
+
+It is one layer, not a wall. Every widget shares the Widgt server's origin, so an unsandboxed widget can frame another
+page from that server and run script there under that page's rules, not its own. Against widgets you don't trust,
+combine it with a sandbox in `WidgetContentSecurityPolicy` (such as `sandbox allow-scripts`). Even then, CSP doesn't
+govern navigation: a widget can still send data away by navigating to, or opening, another site.
+
 ### 4. Keep management keys secret
 
 Store `Widgt:Security:ApiKeys` in a secret store or environment variables, never in `appsettings.json` in source
