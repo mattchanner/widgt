@@ -44,6 +44,8 @@ start file named in the widget's manifest.
 
 ## Deploy a widget
 
+The quickest way: open <http://localhost:9000> and drop a `.wgt` package on the page. To build one of your own:
+
 A widget is a zip file with a `.wgt` extension and a `config.xml` at its root. Make one:
 
 ```bash

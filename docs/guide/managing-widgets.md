@@ -3,6 +3,19 @@
 Widgets are deployed, listed, removed and rolled back through a REST API under `/api/widgt`. The server describes it in
 OpenAPI at `/openapi/v1.json`, and `Widgt.Client` wraps it for .NET.
 
+## From the browser
+
+The server's own page, <http://localhost:9000> in development, manages widgets without any tools:
+
+- Drop `.wgt` packages anywhere on the drop zone, or press it to choose them. Each is deployed in turn, and problems
+  with a package are listed under its name.
+- Open a widget's **Versions** to see the versions it replaced, and roll back to one.
+- **Remove** asks first, then deletes the widget and all its archived versions.
+- **Recent changes** shows the last 50 deployments, rollbacks and removals as they happen, wherever they came from.
+
+Outside development the page needs an [API key](#api-keys) to change anything. Type it into the page; it is kept only
+until the tab closes.
+
 ## The API
 
 | Method | Path | Key | |

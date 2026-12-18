@@ -115,4 +115,110 @@ public class AdminPageTests(LiveServer server, BrowserFixture browser)
         await Expect(page.Locator("#key-message")).ToHaveTextAsync("This server needs an API key to change widgets.");
         await Expect(page.Locator("#api-key")).ToBeFocusedAsync();
     }
+
+    private async Task<string> DeployVersionsAsync(string id, params string[] bodies)
+    {
+        var slug = "";
+        for (var i = 0; i < bodies.Length; i++)
+        {
+            var path = Path.Combine(server.HostPagesDirectory, Guid.NewGuid().ToString("n") + ".wgt");
+            await File.WriteAllBytesAsync(
+                path,
+                Bytes(
+                    TestPackages.Create(
+                        new Dictionary<string, string>
+                        {
+                            ["config.xml"] = TestPackages
+                                .Manifest(id, version: $"{i + 1}.0")
+                                .Replace("<name>Test widget</name>", $"<name>{id}</name>", StringComparison.Ordinal),
+                            ["index.html"] = bodies[i],
+                        }
+                    )
+                )
+            );
+            slug = await server.DeployAsync(path);
+        }
+        return slug;
+    }
+
+    [Fact]
+    public async Task Versions_lists_archived_versions()
+    {
+        await DeployVersionsAsync("http://e/admin-versions", "<p>one</p>", "<p>two</p>");
+        var page = await OpenAsync();
+        var card = Card(page, "http://e/admin-versions");
+
+        await card.Locator(".versions summary").ClickAsync();
+
+        var rows = card.Locator(".version-list li");
+        await Expect(rows).ToHaveCountAsync(1);
+        await Expect(rows.First).ToContainTextAsync("Version 1.0, replaced");
+        await Expect(rows.First.GetByRole(AriaRole.Button, new() { Name = "Roll back" })).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    public async Task Rolling_back_restores_the_old_files()
+    {
+        await DeployVersionsAsync("http://e/admin-rollback", "<p>old content</p>", "<p>new content</p>");
+        var page = await OpenAsync();
+        var card = Card(page, "http://e/admin-rollback");
+        await Expect(card.FrameLocator(".frame").Locator("p")).ToHaveTextAsync("new content");
+
+        await card.Locator(".versions summary").ClickAsync();
+        await card.Locator(".version-list").GetByRole(AriaRole.Button, new() { Name = "Roll back" }).ClickAsync();
+
+        await Expect(page.Locator("#feed li").First).ToContainTextAsync("Rolled back http://e/admin-rollback");
+        await Expect(Card(page, "http://e/admin-rollback").FrameLocator(".frame").Locator("p"))
+            .ToHaveTextAsync("old content");
+    }
+
+    [Fact]
+    public async Task Remove_asks_first()
+    {
+        await DeployVersionsAsync("http://e/admin-remove", "<p>bye</p>");
+        var page = await OpenAsync();
+        var card = Card(page, "http://e/admin-remove");
+
+        await card.GetByRole(AriaRole.Button, new() { Name = "Remove" }).ClickAsync();
+        var dialog = page.Locator("#remove-dialog");
+        await Expect(dialog)
+            .ToContainTextAsync(
+                "Remove http://e/admin-remove? Its files and every archived version are deleted. This can't be undone."
+            );
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Keep it" }).ClickAsync();
+        await Expect(dialog).Not.ToBeVisibleAsync();
+        await Expect(card).ToBeVisibleAsync();
+
+        await card.GetByRole(AriaRole.Button, new() { Name = "Remove" }).ClickAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Remove" }).ClickAsync();
+
+        await Expect(card).ToHaveCountAsync(0);
+        await Expect(page.Locator("#feed li").First).ToContainTextAsync("Removed http://e/admin-remove");
+    }
+
+    [Fact]
+    public async Task Changes_from_elsewhere_appear_live()
+    {
+        var page = await OpenAsync();
+
+        await DeployVersionsAsync("http://e/admin-elsewhere", "<p>hello</p>");
+
+        await Expect(Card(page, "http://e/admin-elsewhere")).ToBeVisibleAsync();
+        await Expect(page.Locator("#feed li").First).ToContainTextAsync("Deployed http://e/admin-elsewhere");
+    }
+
+    [Fact]
+    public async Task The_key_stays_out_of_the_url_and_the_feed()
+    {
+        var page = await OpenAsync();
+        await page.Locator("#api-key").FillAsync("secret-key-123");
+
+        await DeployVersionsAsync("http://e/admin-key", "<p>k</p>");
+        await Expect(page.Locator("#feed li").First).ToContainTextAsync("admin-key");
+
+        Assert.DoesNotContain("secret-key-123", page.Url);
+        Assert.DoesNotContain("secret-key-123", await page.Locator("#feed").InnerTextAsync());
+        Assert.Null(await page.EvaluateAsync<string?>("localStorage.getItem('widgt:apiKey')"));
+        Assert.Equal("secret-key-123", await page.EvaluateAsync<string>("sessionStorage.getItem('widgt:apiKey')"));
+    }
 }
