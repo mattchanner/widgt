@@ -120,11 +120,15 @@ person did something.
 
 | Request | What the element does |
 | --- | --- |
-| `resize` | Sets its size, kept between its `min-width`/`min-height` (50 unless set) and `max-width`/`max-height` attributes, in whole pixels, then fires `widgt-resize`. A dimension left out keeps its size. Many requests at once are applied once per animation frame, and each is answered with the size applied. |
-| `openLink` | Opens `http:` and `https:` links in a new tab, with `noopener` and `noreferrer`. Anything else, including relative links, is refused: `Only http and https links can be opened.` |
+| `resize` | Sets its size, kept between its `min-width`/`min-height` (50 unless set) and `max-width`/`max-height` attributes (the window's size unless set), in whole pixels, then fires `widgt-resize`. A dimension left out keeps its size. Many requests at once are applied once per animation frame, and each is answered with the size applied. |
+| `openLink` | Opens `http:` and `https:` links in a new tab, with `noopener` and `noreferrer`. Anything else, including relative links, is refused: `Only http and https links can be opened.` The widget must have focus (the person clicked in it), and its `sandbox` must include `allow-popups`, as the default does. |
 | `theme` | `scheme` is the first element's `theme` attribute (`light` or `dark`), else the browser's colour scheme. `accent` is its `accent` attribute, when it has one. Changes are published on `host.theme`. |
 
-A plain page with its own broker answers nothing until it registers handlers.
+A plain page with its own broker answers nothing until it registers handlers. A widget's size request changes the
+element's own size; if the page's CSS sizes the element (as the dashboard sizes its tiles), the page's CSS wins.
+
+Topics starting with `host.` belong to the page: the broker drops widgets' messages on them, so a widget can trust that
+`host.theme` came from the page.
 
 ### Answering requests yourself
 

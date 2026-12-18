@@ -24,6 +24,8 @@
   var VERSION = 1;
   var MAX_TOPIC_LENGTH = 200;
   var HOST = "host";
+  // Topics only the host page may publish on, such as host.theme: widgets can't speak for the host.
+  var HOST_PREFIX = "host.";
 
   function isTopic(topic, allowWildcard) {
     return typeof topic === "string" && topic.length > 0 && topic.length <= MAX_TOPIC_LENGTH && (allowWildcard || topic !== "*");
@@ -161,7 +163,9 @@
           if (isTopic(message.topic, true)) topicsOf(event.source).delete(message.topic);
           break;
         case "publish":
-          if (isTopic(message.topic, false) && allow(request)) dispatch(message.topic, message.data, widget, event.source);
+          if (isTopic(message.topic, false) && message.topic.indexOf(HOST_PREFIX) !== 0 && allow(request)) {
+            dispatch(message.topic, message.data, widget, event.source);
+          }
           break;
         case "request":
           answer(message, request, event.source, origin);
