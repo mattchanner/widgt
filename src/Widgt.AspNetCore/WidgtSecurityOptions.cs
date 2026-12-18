@@ -32,7 +32,7 @@ public sealed class WidgtSecurityOptions
 
     /// <summary>
     /// Gets or sets a Content-Security-Policy header added to every widget file, for example
-    /// <c>sandbox allow-scripts allow-forms</c>. Empty adds none. See <c>docs/hosting-untrusted-widgets.md</c>.
+    /// <c>sandbox allow-scripts allow-forms</c>. Empty adds none. See <see href="https://mattchanner.github.io/widgt/docs/guide/hosting-untrusted-widgets.html">Hosting untrusted widgets</see>.
     /// </summary>
     public string? WidgetContentSecurityPolicy { get; set; }
 }

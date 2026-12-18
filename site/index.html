@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Widgt: host W3C widgets on ASP.NET Core</title>
+  <meta name="description" content="Widgt is an ASP.NET Core server for W3C widgets: small web apps packaged as .wgt files. Upload one and Widgt checks it, serves it in each visitor's language, and tells every page showing it when it changes.">
+  <meta name="theme-color" content="#5c43c4">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Widgt: host W3C widgets on ASP.NET Core">
+  <meta property="og:description" content="Zip a web page with a config.xml. Widgt checks it, hosts it, translates it and tells every page showing it when it changes.">
+  <meta property="og:url" content="https://mattchanner.github.io/widgt/">
+
+  <link rel="icon" href="assets/widgt-softer.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:ital,wght@0,400..800;1,400..800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="brand" href="./" aria-label="Widgt home">
+        <img src="assets/widgt-softer.svg" alt="" width="44" height="44">
+        <span>Widgt</span>
+      </a>
+      <nav aria-label="Main">
+        <a href="docs/guide/getting-started.html">Get started</a>
+        <a href="docs/">Docs</a>
+        <a href="docs/api/">API</a>
+        <a href="https://github.com/mattchanner/widgt">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-copy">
+        <h1 id="hero-title">Zip a web page.<br>Widgt hosts it.</h1>
+        <p class="lede">
+          Widgt is an ASP.NET Core server for <a href="https://www.w3.org/TR/widgets/">W3C widgets</a>: small web apps
+          packaged as <code>.wgt</code> files. Upload one and Widgt checks it, serves it in each visitor's language,
+          adds the libraries it asks for, and tells every page showing it when it changes.
+        </p>
+        <p class="hero-links">
+          <a class="button" href="docs/guide/getting-started.html">Get started</a>
+          <a class="text-link" href="https://github.com/mattchanner/widgt">Source on GitHub</a>
+        </p>
+      </div>
+
+      <div class="board" role="region" aria-label="Sample widgets, running">
+        <div class="board-inner">
+          <figure class="hang" style="--w: 320px; --h: 360px; --tag: var(--cyan)">
+            <iframe src="demo/life/index.html" title="Game of Life" width="320" height="360" loading="lazy"
+                    sandbox="allow-scripts allow-same-origin"></iframe>
+            <figcaption class="tag"><strong>life.wgt</strong> 320 × 360</figcaption>
+          </figure>
+          <figure class="hang" style="--w: 360px; --h: 600px; --tag: var(--coral)">
+            <iframe src="demo/bubble-blast/index.html" title="Bubble Blast" width="360" height="600" loading="lazy"
+                    sandbox="allow-scripts allow-same-origin"></iframe>
+            <figcaption class="tag"><strong>bubble-blast.wgt</strong> 360 × 600</figcaption>
+          </figure>
+          <figure class="hang" style="--w: 340px; --h: 250px; --tag: var(--yellow)">
+            <iframe src="demo/world-clocks/index.html" title="World clocks" width="340" height="250" loading="lazy"
+                    sandbox="allow-scripts allow-same-origin"></iframe>
+            <figcaption class="tag"><strong>world-clocks.wgt</strong> 340 × 250</figcaption>
+          </figure>
+        </div>
+        <p class="wrap board-note">
+          These are three of the <a href="docs/guide/sample-widgets.html">sample widgets</a>, unpacked as they are and
+          shown at the size each one's <code>config.xml</code> asks for. Draw some cells, pop some bubbles.
+        </p>
+      </div>
+    </section>
+
+    <section class="steps" aria-labelledby="steps-title">
+      <div class="wrap">
+        <h2 id="steps-title">From a zip to a page</h2>
+        <ol class="step-list">
+          <li class="step" style="--step: var(--violet)">
+            <h3>Package it</h3>
+            <p>Any web page becomes a widget once it has a <code>config.xml</code> that says what it's called and how big it wants to be.</p>
+<pre><code>&lt;widget xmlns="http://www.w3.org/ns/widgets"
+        id="https://example.org/clock"
+        width="340" height="250"&gt;
+  &lt;name&gt;World clocks&lt;/name&gt;
+  &lt;name xml:lang="fr"&gt;Horloges du monde&lt;/name&gt;
+&lt;/widget&gt;</code></pre>
+          </li>
+          <li class="step" style="--step: var(--cyan)">
+            <h3>Deploy it</h3>
+            <p>Upload the zip. Widgt checks it before anything live is touched, and keeps the version it replaces.</p>
+<pre><code>curl -H "X-Api-Key: $KEY" \
+     -F "widget=@clock.wgt" \
+     https://widgets.example.com/api/widgt</code></pre>
+          </li>
+          <li class="step" style="--step: var(--coral)">
+            <h3>Show it</h3>
+            <p>Put it in a frame in any page, at its size and, if you like, in a language you choose.</p>
+<pre><code>&lt;iframe width="340" height="250"
+  src="…/widgt/example-org-clock/locales/fr/"
+  sandbox="allow-scripts allow-same-origin"&gt;
+&lt;/iframe&gt;</code></pre>
+          </li>
+          <li class="step" style="--step: var(--yellow)">
+            <h3>Change it</h3>
+            <p>Redeploy, and every page showing the widget hears about it at once over SignalR.</p>
+<pre><code>hub.on("WidgetDeployed", (id, slug) =&gt;
+  reload(slug));</code></pre>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="more" aria-labelledby="more-title">
+      <div class="wrap more-inner">
+        <h2 id="more-title">What else it does</h2>
+        <dl class="facts">
+          <div>
+            <dt><a href="docs/guide/localization.html">Speaks the visitor's language</a></dt>
+            <dd>Names and descriptions per language in the manifest, translated copies of any file in <code>locales/</code> folders, and a URL prefix to choose the language yourself.</dd>
+          </div>
+          <div>
+            <dt><a href="docs/guide/features.html">Shares libraries</a></dt>
+            <dd>Install a script or stylesheet once on the server. Widgets that ask for it by name get it added to their pages.</dd>
+          </div>
+          <div>
+            <dt><a href="docs/guide/server-features.html">Answers widgets' requests</a></dt>
+            <dd>Server side features written in <a href="https://smolt-lang.org/">Smolt</a>, run in a sandbox with limits on time, steps and memory.</dd>
+          </div>
+          <div>
+            <dt><a href="docs/guide/managing-widgets.html#versions-and-rollback">Rolls back</a></dt>
+            <dd>Every redeploy archives the version it replaces. One call puts it back.</dd>
+          </div>
+          <div>
+            <dt><a href="docs/guide/hosting-untrusted-widgets.html">Takes untrusted uploads seriously</a></dt>
+            <dd>Paths, sizes and entry counts are checked as a package is unpacked, changes need an API key, and scripts never see files, the network or the environment.</dd>
+          </div>
+          <div>
+            <dt><a href="docs/guide/managing-widgets.html">Has a plain REST API</a></dt>
+            <dd>Deploy, list, remove and roll back with any HTTP client, described in OpenAPI, with a .NET client if you want one.</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="app" aria-labelledby="app-title">
+      <div class="wrap app-inner">
+        <div>
+          <h2 id="app-title">Run it on its own, or inside your app</h2>
+          <p>
+            The server is one <code>docker run</code> away. Or add Widgt to an ASP.NET Core app you already have: two
+            calls give it widget hosting, the API and the hub, beside your own endpoints.
+          </p>
+          <p><a class="text-link" href="docs/guide/hosting.html">Adding Widgt to your app</a></p>
+        </div>
+<pre><code><span class="c">// Program.cs</span>
+builder.Services.AddWidgt(builder.Configuration);
+builder.Services.AddWidgtSqlite("Data Source=data/widgt.db");
+
+var app = builder.Build();
+app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapWidgt();</code></pre>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-inner">
+      <img src="assets/widgt-softer.svg" alt="" width="32" height="32">
+      <p>Widgt is MIT licensed. Built on .NET 10 and ASP.NET Core.</p>
+      <nav aria-label="Footer">
+        <a href="docs/">Docs</a>
+        <a href="https://github.com/mattchanner/widgt">GitHub</a>
+        <a href="https://github.com/mattchanner/widgt/blob/master/THIRD-PARTY-NOTICES.md">Notices</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

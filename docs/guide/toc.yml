@@ -1,0 +1,32 @@
+- name: Getting started
+  href: getting-started.md
+- name: Writing widgets
+  items:
+  - name: Packages and manifests
+    href: writing-widgets.md
+  - name: Localization
+    href: localization.md
+  - name: Sample widgets
+    href: sample-widgets.md
+- name: Running Widgt
+  items:
+  - name: Managing widgets
+    href: managing-widgets.md
+  - name: Embedding widgets
+    href: embedding.md
+  - name: Features
+    href: features.md
+  - name: Server side features
+    href: server-features.md
+  - name: Configuration
+    href: configuration.md
+  - name: Running in production
+    href: deployment.md
+  - name: Hosting untrusted widgets
+    href: hosting-untrusted-widgets.md
+- name: For .NET developers
+  items:
+  - name: Adding Widgt to your app
+    href: hosting.md
+  - name: Migrating from 1.x
+    href: migrating-from-1.x.md

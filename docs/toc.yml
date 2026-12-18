@@ -1,0 +1,6 @@
+- name: Home
+  href: https://mattchanner.github.io/widgt/
+- name: Guide
+  href: guide/
+- name: API reference
+  href: api/
