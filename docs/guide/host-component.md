@@ -26,6 +26,8 @@ for any [embedding app](embedding.md#list-the-widgets). The script itself loads 
 | `width`, `height` | A size in pixels, instead of the manifest's. Without either, the widget gets 300 × 200. |
 | `sandbox` | The frame's sandbox. The default is `allow-scripts allow-same-origin allow-forms allow-popups`. |
 | `live` | `live="false"` stops the element following redeployments and removals. |
+| `min-width`, `min-height`, `max-width`, `max-height` | Limits for a widget that [resizes itself](pubsub.md#asking-the-host). The minimums are 50 unless set; there is no maximum unless set. |
+| `theme`, `accent` | What `widgt.host.theme()` tells widgets: `theme` is `light` or `dark` (without it, the browser's colour scheme), and `accent` a colour. The page's theme is its first element's; changing it tells every widget on the page. |
 
 The element is `inline-block`, and the frame fills it, so your own CSS can size and place the element like an image.
 
@@ -39,6 +41,7 @@ Each event bubbles, and its `detail.widget` is the widget as the API describes i
 | `widgt-updated` | The widget was redeployed, and the element has reloaded it. |
 | `widgt-removed` | The widget was removed from the server. The element shows a note instead. |
 | `widgt-error` | The widget couldn't be shown: `detail.message` says why, such as an unknown slug or an unreachable server. |
+| `widgt-resize` | The widget asked to be resized: `detail.width` and `detail.height` are the size applied. |
 
 ```js
 document.addEventListener("widgt-error", (event) => console.warn(event.detail.message));
@@ -55,6 +58,10 @@ The page shares one pub/sub broker with its widgets, `WidgtHost.broker`, so it c
 WidgtHost.broker.subscribe("life.state", (data) => console.log("Life:", data));
 WidgtHost.broker.publish("theme", "dark");
 ```
+
+Widgets can ask the page to resize them, open a link or tell them the theme; see
+[Asking the host](pubsub.md#asking-the-host). To answer differently, register your own handler:
+`WidgtHost.broker.handle("openLink", ({ url }) => { /* ... */ })`.
 
 Don't also create a broker with `WidgtPubSub.createBroker()` on a page that uses the element: messages would be
 delivered twice.

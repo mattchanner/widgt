@@ -7,9 +7,14 @@
 // when it is redeployed, and joins the page's pub/sub broker. Load it with
 // <script src="https://widgets.example.com/widgt/_host/widgt-widget.js"></script>.
 //
-// Attributes: server and slug (required), lang, sandbox, width, height, live ("false" turns reloading off).
+// Attributes: server and slug (required), lang, sandbox, width, height, live ("false" turns reloading off),
+// min-width, min-height, max-width, max-height (limits for widgets resizing themselves), theme ("light" or "dark")
+// and accent (a colour), which widgets read with widgt.host.theme().
 // Events (bubbling, detail.widget is the widget as the API describes it): widgt-load, widgt-updated, widgt-removed,
-// widgt-error (detail.message says what went wrong).
+// widgt-error (detail.message says what went wrong), widgt-resize (detail: { width, height }, after a widget resized).
+//
+// Widgets in these elements can ask the page to resize their frame, open a link in a new tab, or tell them the theme.
+// The page can answer differently by registering its own handler: WidgtHost.broker.handle("openLink", ...).
 (function () {
   "use strict";
 
@@ -17,6 +22,7 @@
 
   const defaultSandbox = "allow-scripts allow-same-origin allow-forms allow-popups";
   const defaultSize = { width: 300, height: 200 };
+  const defaultMinimum = 50;
 
   const styles = `
     :host { display: inline-block; vertical-align: top; }
@@ -67,6 +73,60 @@
       })
     : null;
   window.WidgtHost = Object.freeze({ broker });
+
+  const resizeRequest = Symbol("resizeRequest");
+
+  // The element whose frame made a request. Handlers are registered once per document, then find their element.
+  function elementOf(frame) {
+    for (const element of elements) if (element.frame === frame) return element;
+    return null;
+  }
+
+  // The page's theme: the first connected element's theme and accent attributes, else the browser's colour scheme.
+  const darkScheme = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  function currentTheme() {
+    const owner = elements.values().next().value;
+    const attribute = owner?.getAttribute("theme");
+    const scheme = attribute === "light" || attribute === "dark" ? attribute : darkScheme?.matches ? "dark" : "light";
+    const theme = { scheme };
+    const accent = owner?.getAttribute("accent");
+    if (accent) theme.accent = accent;
+    return theme;
+  }
+
+  let lastTheme = null;
+  function publishTheme() {
+    if (!broker || elements.size === 0) return;
+    const theme = currentTheme();
+    const text = JSON.stringify(theme);
+    if (text === lastTheme) return;
+    lastTheme = text;
+    broker.publish("host.theme", theme);
+  }
+  darkScheme?.addEventListener?.("change", publishTheme);
+
+  if (broker) {
+    broker.handle("resize", (params, { frame }) => {
+      const element = elementOf(frame);
+      if (!element) throw new Error("Only a widget in a <widgt-widget> element can be resized.");
+      return element[resizeRequest](params || {});
+    });
+    broker.handle("openLink", (params) => {
+      const url = params && params.url;
+      let parsed = null;
+      try {
+        // No base URL: a relative link is refused, not resolved against this page. Spaces around it are refused too.
+        if (typeof url === "string" && url === url.trim()) parsed = new URL(url);
+      } catch {
+        parsed = null;
+      }
+      if (!parsed || (parsed.protocol !== "http:" && parsed.protocol !== "https:")) {
+        throw new Error("Only http and https links can be opened.");
+      }
+      window.open(parsed.href, "_blank", "noopener,noreferrer");
+    });
+    broker.handle("theme", () => currentTheme());
+  }
 
   const deployed = Symbol("deployed");
   const undeployed = Symbol("undeployed");
@@ -171,9 +231,16 @@
     return value != null && value !== "" && Number.isFinite(number) && number > 0 ? number : null;
   }
 
+  function finite(value) {
+    return typeof value === "number" && Number.isFinite(value) ? value : null;
+  }
+
   class WidgtWidget extends HTMLElement {
     static get observedAttributes() {
-      return ["server", "slug", "lang", "sandbox", "width", "height", "live"];
+      return [
+        "server", "slug", "lang", "sandbox", "width", "height", "live",
+        "min-width", "min-height", "max-width", "max-height", "theme", "accent",
+      ];
     }
 
     #root;
@@ -184,6 +251,10 @@
     #generation = 0;
     #hub = null;
     #live = false;
+    // The size the widget asked for, which wins over the width and height attributes until they change.
+    #requested = { width: null, height: null };
+    // Resize requests waiting for the next animation frame: the last one wins, and every one is answered.
+    #resizes = null;
 
     constructor() {
       super();
@@ -214,12 +285,51 @@
     connectedCallback() {
       elements.add(this);
       this.#load();
+      publishTheme();
     }
 
     disconnectedCallback() {
       this.#generation++;
       elements.delete(this);
       this.#leave();
+      publishTheme();
+    }
+
+    [resizeRequest](params) {
+      const width = finite(params.width);
+      const height = finite(params.height);
+      if (width === null && height === null) throw new Error("resize needs a width or a height in pixels.");
+      return new Promise((resolve) => {
+        if (!this.#resizes) {
+          this.#resizes = { width: null, height: null, answers: [] };
+          // Animation frames stop in a hidden tab; the widget still gets its answer.
+          if (document.hidden) setTimeout(() => this.#applyResizes(), 0);
+          else requestAnimationFrame(() => this.#applyResizes());
+        }
+        if (width !== null) this.#resizes.width = width;
+        if (height !== null) this.#resizes.height = height;
+        this.#resizes.answers.push(resolve);
+      });
+    }
+
+    #applyResizes() {
+      const { width, height, answers } = this.#resizes;
+      this.#resizes = null;
+      const current = this.#currentSize();
+      const size = {
+        width: this.#clamp(width ?? current.width, "width"),
+        height: this.#clamp(height ?? current.height, "height"),
+      };
+      this.#requested = size;
+      this.#applySize();
+      answers.forEach((answer) => answer(size));
+      this.#emit("widgt-resize", { width: size.width, height: size.height });
+    }
+
+    #clamp(value, dimension) {
+      const minimum = positive(this.getAttribute(`min-${dimension}`)) ?? defaultMinimum;
+      const maximum = positive(this.getAttribute(`max-${dimension}`)) ?? Infinity;
+      return Math.round(Math.min(Math.max(value, minimum), Math.max(minimum, maximum)));
     }
 
     #leave() {
@@ -255,7 +365,12 @@
     attributeChangedCallback(name, oldValue, newValue) {
       if (!this.isConnected || oldValue === newValue) return;
       if (name === "width" || name === "height") {
+        this.#requested[name] = null;
         this.#applySize();
+      } else if (name === "theme" || name === "accent") {
+        publishTheme();
+      } else if (name.startsWith("min-") || name.startsWith("max-")) {
+        // Limits apply to the widget's next resize.
       } else if (name === "sandbox") {
         if (this.#frame) this.#load();
       } else {
@@ -268,10 +383,16 @@
       return this.#load();
     }
 
-    #applySize() {
+    #currentSize() {
       const widget = this.#widget || {};
-      const width = positive(this.getAttribute("width")) ?? positive(widget.width) ?? defaultSize.width;
-      const height = positive(this.getAttribute("height")) ?? positive(widget.height) ?? defaultSize.height;
+      return {
+        width: this.#requested.width ?? positive(this.getAttribute("width")) ?? positive(widget.width) ?? defaultSize.width,
+        height: this.#requested.height ?? positive(this.getAttribute("height")) ?? positive(widget.height) ?? defaultSize.height,
+      };
+    }
+
+    #applySize() {
+      const { width, height } = this.#currentSize();
       this.#size.textContent = `:host { width: ${width}px; height: ${height}px; }`;
     }
 

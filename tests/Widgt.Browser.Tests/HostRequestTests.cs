@@ -190,4 +190,231 @@ public class HostRequestTests(LiveServer server, BrowserFixture browser)
             await RequestAsync(page.MainFrame, """widgt.host.request("echo")""")
         );
     }
+
+    // ---- The built-in handlers of <widgt-widget> ----
+
+    /// <summary>Opens a page holding the given component markup, and returns each component's widget frame.</summary>
+    private async Task<(IPage Page, IFrame[] Widgets)> ComponentsAsync(params string[] tags)
+    {
+        var name = Guid.NewGuid().ToString("n") + ".html";
+        server.WriteHostPage(
+            name,
+            $$"""
+            <!DOCTYPE html>
+            <html><head><meta charset="utf-8"><title>Host</title>
+            <script>
+              window.resizes = [];
+              document.addEventListener("widgt-resize", e => window.resizes.push(e.detail));
+            </script>
+            <script src="/widgt/_host/widgt-widget.js"></script>
+            </head><body>{{string.Join("\n", tags)}}</body></html>
+            """
+        );
+        var page = await browser.NewPageAsync();
+        await page.GotoAsync(new Uri(server.BaseAddress, "test-host/" + name).ToString());
+        var frames = new IFrame[tags.Length];
+        for (var i = 0; i < tags.Length; i++)
+        {
+            var element = await page.Locator("widgt-widget").Nth(i).Locator("iframe").ElementHandleAsync();
+            frames[i] = (await element.ContentFrameAsync())!;
+            await frames[i].WaitForFunctionAsync("window.widgt && window.widgt.host");
+        }
+        return (page, frames);
+    }
+
+    private string Component(string slug, string extra = "") =>
+        $"""<widgt-widget server="{WebUtility.HtmlEncode(server.BaseAddress.ToString())}" slug="{WebUtility.HtmlEncode(slug)}" width="300" height="200" {extra}></widgt-widget>""";
+
+    private static async Task<(double Width, double Height)> SizeAsync(IPage page, int index = 0)
+    {
+        var box = await page.Locator("widgt-widget").Nth(index).Locator("iframe").BoundingBoxAsync();
+        return (box!.Width, box.Height);
+    }
+
+    [Fact]
+    public async Task Resize_changes_the_frame()
+    {
+        var slug = await DeployWidgetAsync("http://e/host-resize");
+        var (page, widgets) = await ComponentsAsync(Component(slug));
+
+        var result = await RequestAsync(widgets[0], "widgt.host.resize({ width: 500, height: 240 })");
+
+        Assert.Equal("""ok: {"width":500,"height":240}""", result);
+        Assert.Equal((500, 240), await SizeAsync(page));
+        Assert.Equal(
+            """[{"width":500,"height":240}]""",
+            await page.EvaluateAsync<string>("JSON.stringify(window.resizes)")
+        );
+    }
+
+    [Fact]
+    public async Task Resize_is_clamped()
+    {
+        var slug = await DeployWidgetAsync("http://e/host-clamp");
+        var (page, widgets) = await ComponentsAsync(Component(slug, """max-height="300" min-width="120" """));
+
+        var result = await RequestAsync(widgets[0], "widgt.host.resize({ width: 10, height: 1000.6 })");
+
+        Assert.Equal("""ok: {"width":120,"height":300}""", result);
+        Assert.Equal((120, 300), await SizeAsync(page));
+    }
+
+    [Fact]
+    public async Task Resize_keeps_a_dimension_it_was_not_given()
+    {
+        var slug = await DeployWidgetAsync("http://e/host-keep");
+        var (_, widgets) = await ComponentsAsync(Component(slug));
+
+        Assert.Equal(
+            """ok: {"width":300,"height":260}""",
+            await RequestAsync(widgets[0], "widgt.host.resize({ height: 260 })")
+        );
+    }
+
+    [Fact]
+    public async Task Many_resizes_at_once_are_applied_once_and_all_answered()
+    {
+        var slug = await DeployWidgetAsync("http://e/host-many");
+        var (page, widgets) = await ComponentsAsync(Component(slug));
+
+        var results = await widgets[0]
+            .EvaluateAsync<string>(
+                """
+                async () => JSON.stringify(await Promise.all(
+                  Array.from({ length: 100 }, (_, i) => widgt.host.resize({ height: 100 + i }))))
+                """
+            );
+
+        var sizes = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement[]>(results)!;
+        Assert.Equal(100, sizes.Length);
+        Assert.All(sizes, s => Assert.Equal(199, s.GetProperty("height").GetInt32()));
+        Assert.InRange(await page.EvaluateAsync<int>("window.resizes.length"), 1, 3);
+        Assert.Equal((300, 199), await SizeAsync(page));
+    }
+
+    [Fact]
+    public async Task Each_component_resizes_its_own_frame()
+    {
+        var first = await DeployWidgetAsync("http://e/host-first");
+        var second = await DeployWidgetAsync("http://e/host-second");
+        var (page, widgets) = await ComponentsAsync(Component(first), Component(second));
+
+        await RequestAsync(widgets[1], "widgt.host.resize({ width: 410 })");
+
+        Assert.Equal((300, 200), await SizeAsync(page, 0));
+        Assert.Equal((410, 200), await SizeAsync(page, 1));
+    }
+
+    [Fact]
+    public async Task A_frame_outside_a_component_cannot_be_resized()
+    {
+        var slug = await DeployWidgetAsync();
+        var (_, widget) = await HostAsync(slug, "", frameUrl: null);
+        // The plain host page has no component script: load it now, so its broker answers.
+        await widget.Page.AddScriptTagAsync(new() { Url = "/widgt/_host/widgt-widget.js" });
+
+        Assert.Equal(
+            "error: Only a widget in a <widgt-widget> element can be resized.",
+            await RequestAsync(widget, "widgt.host.resize({ width: 400 })")
+        );
+    }
+
+    [Fact]
+    public async Task Open_link_opens_a_tab()
+    {
+        var slug = await DeployWidgetAsync("http://e/host-link");
+        var (page, widgets) = await ComponentsAsync(Component(slug));
+        var target = new Uri(server.BaseAddress, "test-host/opened.html").ToString();
+        server.WriteHostPage("opened.html", "<!DOCTYPE html><title>Opened</title>");
+
+        var opened = page.Context.WaitForPageAsync();
+        var result = await RequestAsync(
+            widgets[0],
+            $"widgt.host.openLink({System.Text.Json.JsonSerializer.Serialize(target)})"
+        );
+
+        Assert.Equal("ok: undefined", result);
+        var tab = await opened;
+        await tab.WaitForURLAsync(target);
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("data:text/html,hi")]
+    [InlineData("/relative")]
+    [InlineData(" https://example.com/")]
+    [InlineData("file:///etc/passwd")]
+    public async Task Open_link_refuses_anything_but_http_and_https(string url)
+    {
+        var slug = await DeployWidgetAsync("http://e/host-refuse");
+        var (_, widgets) = await ComponentsAsync(Component(slug));
+
+        Assert.Equal(
+            "error: Only http and https links can be opened.",
+            await RequestAsync(widgets[0], $"widgt.host.openLink({System.Text.Json.JsonSerializer.Serialize(url)})")
+        );
+    }
+
+    [Fact]
+    public async Task Theme_follows_the_attribute()
+    {
+        var slug = await DeployWidgetAsync("http://e/host-theme");
+        var (page, widgets) = await ComponentsAsync(Component(slug, """theme="light" accent="#3366ff" """));
+        await widgets[0]
+            .EvaluateAsync(
+                "() => { window.themes = []; widgt.pubsub.subscribe('host.theme', t => window.themes.push(t)); }"
+            );
+        Assert.Equal(
+            """ok: {"scheme":"light","accent":"#3366ff"}""",
+            await RequestAsync(widgets[0], "widgt.host.theme()")
+        );
+
+        await page.Locator("widgt-widget").EvaluateAsync("e => e.setAttribute('theme', 'dark')");
+
+        await widgets[0].WaitForFunctionAsync("window.themes.length > 0");
+        Assert.Equal(
+            """[{"scheme":"dark","accent":"#3366ff"}]""",
+            await widgets[0].EvaluateAsync<string>("JSON.stringify(window.themes)")
+        );
+        Assert.Equal(
+            """ok: {"scheme":"dark","accent":"#3366ff"}""",
+            await RequestAsync(widgets[0], "widgt.host.theme()")
+        );
+    }
+
+    [Fact]
+    public async Task Theme_without_the_attribute_follows_the_browser()
+    {
+        var slug = await DeployWidgetAsync("http://e/host-scheme");
+        var (page, widgets) = await ComponentsAsync(Component(slug));
+
+        await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark });
+        Assert.Equal("""ok: {"scheme":"dark"}""", await RequestAsync(widgets[0], "widgt.host.theme()"));
+        await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
+        Assert.Equal("""ok: {"scheme":"light"}""", await RequestAsync(widgets[0], "widgt.host.theme()"));
+    }
+
+    [Fact]
+    public async Task The_messages_sample_grows_with_its_log()
+    {
+        var messages = await server.DeployAsync(Samples.Path("messages"));
+        var (page, _) = await ComponentsAsync(Component(messages, """height="320" """));
+
+        await page.EvaluateAsync("() => { for (let i = 0; i < 40; i++) WidgtHost.broker.publish('test.note', i); }");
+
+        await page.WaitForFunctionAsync("window.resizes.length > 0");
+        var (_, height) = await SizeAsync(page);
+        Assert.InRange(height, 321, 480);
+    }
+
+    [Fact]
+    public async Task The_life_sample_follows_the_theme()
+    {
+        var life = await server.DeployAsync(Samples.Path("life"));
+        var (page, widgets) = await ComponentsAsync(Component(life, """theme="light" """));
+
+        await widgets[0].WaitForFunctionAsync("document.documentElement.dataset.scheme === 'light'");
+        await page.Locator("widgt-widget").EvaluateAsync("e => e.setAttribute('theme', 'dark')");
+        await widgets[0].WaitForFunctionAsync("document.documentElement.dataset.scheme === 'dark'");
+    }
 }
