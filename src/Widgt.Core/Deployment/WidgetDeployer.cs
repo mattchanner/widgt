@@ -2,6 +2,7 @@
 // Copyright (c) 2014-2026 Matt Channer
 
 using System.Diagnostics;
+using System.IO.Compression;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Widgt.Core.Features;
@@ -44,6 +45,13 @@ public interface IWidgetDeployer
     IReadOnlyList<WidgetVersion> GetVersions(string slug);
 
     /// <summary>
+    /// Lists the archived versions of a widget, newest first: from the shared archive when there is one, so every
+    /// instance lists the same versions.
+    /// </summary>
+    Task<IReadOnlyList<WidgetVersion>> GetVersionsAsync(string slug, CancellationToken cancellationToken = default) =>
+        Task.FromResult(GetVersions(slug));
+
+    /// <summary>
     /// Restores an archived version (the newest when <paramref name="versionId"/> is null). The version it replaces
     /// is archived in turn, so a rollback can itself be undone. Returns null when there is nothing to restore.
     /// </summary>
@@ -63,12 +71,17 @@ public sealed partial class WidgetDeployer(
     IEnumerable<IWidgetLifecycleListener> listeners,
     IOptions<WidgtOptions> options,
     ILogger<WidgetDeployer> logger,
-    TimeProvider? timeProvider = null
+    TimeProvider? timeProvider = null,
+    IWidgetArchive? archive = null,
+    IWidgetChangeBus? changeBus = null,
+    DeploymentGate? deploymentGate = null
 ) : IWidgetDeployer
 {
-    // Deployments are rare and touch shared directories, so they are simply serialised.
-    private readonly SemaphoreSlim gate = new(1, 1);
+    // Deployments are rare and touch shared directories, so they are simply serialised, with synchronizing too.
+    private readonly SemaphoreSlim gate = (deploymentGate ?? new DeploymentGate()).Semaphore;
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
+    private readonly IWidgetArchive archive = archive ?? new NullWidgetArchive();
+    private readonly IWidgetChangeBus changeBus = changeBus ?? new NullWidgetChangeBus();
 
     /// <inheritdoc />
     public Task<DeploymentResult> DeployAsync(Stream package, CancellationToken cancellationToken = default)
@@ -131,6 +144,7 @@ public sealed partial class WidgetDeployer(
 
             LogDeployed(widget.WidgetId, model.RootDirectory, report.Warnings.Count);
             await NotifyAsync(l => l.OnDeployedAsync(model, cancellationToken));
+            await AnnounceAsync(widget.Slug, widget.Revision, cancellationToken);
 
             return new DeploymentResult(model, report.Warnings, replacedVersion);
         }
@@ -182,10 +196,23 @@ public sealed partial class WidgetDeployer(
             WidgetStore.DeleteQuietly(trash);
             WidgetStore.DeleteQuietly(store.VersionsDirectory(slug));
             store.DeleteLocalRevision(slug);
+            if (archive.IsShared)
+            {
+                try
+                {
+                    await archive.DeleteAsync(slug, null, cancellationToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // The widget is gone from the database, so nothing will fetch these; they are only clutter.
+                    LogArchiveCleanupFailed(ex, slug);
+                }
+            }
 
             LogUndeployed(slug);
             if (model is not null)
                 await NotifyAsync(l => l.OnUndeployedAsync(model, cancellationToken));
+            await AnnounceAsync(slug, null, cancellationToken);
             return true;
         }
         finally
@@ -197,6 +224,60 @@ public sealed partial class WidgetDeployer(
     /// <inheritdoc />
     public IReadOnlyList<WidgetVersion> GetVersions(string slug) =>
         WidgetStore.IsValidSlug(slug) ? store.GetVersions(slug) : [];
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<WidgetVersion>> GetVersionsAsync(
+        string slug,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (!WidgetStore.IsValidSlug(slug))
+            return [];
+        if (!archive.IsShared)
+            return store.GetVersions(slug);
+
+        var live = (await repository.FindBySlugAsync(slug, cancellationToken))?.Revision;
+        var versions = new List<WidgetVersion>();
+        foreach (var revision in await archive.ListAsync(slug, cancellationToken))
+        {
+            if (revision == live)
+                continue;
+            versions.Add(
+                new WidgetVersion(
+                    revision,
+                    WidgetStore.ParseVersionTime(revision),
+                    await ReadArchivedVersionAsync(slug, revision, cancellationToken)
+                )
+            );
+        }
+        return versions;
+    }
+
+    private async Task<string> ReadArchivedVersionAsync(
+        string slug,
+        string revision,
+        CancellationToken cancellationToken
+    )
+    {
+        await using var stream = await archive.OpenAsync(slug, revision, cancellationToken);
+        if (stream is null)
+            return string.Empty;
+        await using var zip = await ZipArchive.CreateAsync(stream, ZipArchiveMode.Read, false, null, cancellationToken);
+        var manifest = zip.Entries.FirstOrDefault(e =>
+            string.Equals(e.FullName, WidgetPackage.ManifestFileName, StringComparison.OrdinalIgnoreCase)
+        );
+        if (manifest is null)
+            return string.Empty;
+        try
+        {
+            await using var entry = await manifest.OpenAsync(cancellationToken);
+            return new ConfigFileParser().Parse(entry).Version;
+        }
+        catch (WidgetPackageException)
+        {
+            return string.Empty;
+        }
+    }
 
     /// <inheritdoc />
     public Task<WidgetModel?> RollbackAsync(
@@ -223,21 +304,35 @@ public sealed partial class WidgetDeployer(
         await gate.WaitAsync(cancellationToken);
         try
         {
-            versionId ??= store.GetVersions(slug).FirstOrDefault()?.VersionId;
-            if (versionId is null || store.VersionDirectory(slug, versionId) is not { } versionDirectory)
+            versionId ??= (await GetVersionsAsync(slug, cancellationToken)).FirstOrDefault()?.VersionId;
+            if (versionId is null)
                 return null;
 
-            var manifest = WidgetStore.FindManifest(versionDirectory)
+            // Copy rather than move the archived version, so it stays available.
+            var staging = store.NewStagingPath();
+            if (archive.IsShared)
+            {
+                await using var zip = await archive.OpenAsync(slug, versionId, cancellationToken);
+                if (zip is null)
+                    return null;
+                await ZipFile.ExtractToDirectoryAsync(zip, staging, cancellationToken);
+            }
+            else if (store.VersionDirectory(slug, versionId) is { } versionDirectory)
+            {
+                CopyDirectory(versionDirectory, staging);
+            }
+            else
+            {
+                return null;
+            }
+
+            var manifest = WidgetStore.FindManifest(staging)
                 ?? throw new WidgetPackageException($"Version {versionId} has no config.xml and cannot be restored.");
 
             var widget = WidgetStore.ParseManifest(manifest);
             widget.Slug = slug;
             widget.DeployedAt = clock.GetUtcNow();
-            WidgetValidator.InferStartFile(widget, versionDirectory);
-
-            // Copy rather than move the archived version, so it stays available.
-            var staging = store.NewStagingPath();
-            CopyDirectory(versionDirectory, staging);
+            WidgetValidator.InferStartFile(widget, staging);
 
             // Versions archived before Widgt gave start pages the widget object gain it now; injecting is idempotent.
             featureInjector.Inject(widget, staging);
@@ -247,6 +342,7 @@ public sealed partial class WidgetDeployer(
 
             LogRolledBack(slug, versionId);
             await NotifyAsync(l => l.OnDeployedAsync(model, cancellationToken));
+            await AnnounceAsync(slug, widget.Revision, cancellationToken);
             return model;
         }
         finally
@@ -274,6 +370,15 @@ public sealed partial class WidgetDeployer(
                 ? current.Widget.Revision
                 : store.ReadLocalRevision(widget.Slug);
         widget.Revision = store.NewRevision(widget.Slug, clock.GetUtcNow());
+
+        // Shared first: if the archive can't take it, nothing has changed yet and the deploy fails cleanly.
+        if (archive.IsShared)
+        {
+            using var zip = new MemoryStream();
+            await ZipFile.CreateFromDirectoryAsync(staging, zip, CompressionLevel.Fastest, false, cancellationToken);
+            zip.Position = 0;
+            await archive.PutAsync(widget.Slug, widget.Revision, zip, cancellationToken);
+        }
 
         if (Directory.Exists(live))
         {
@@ -308,8 +413,39 @@ public sealed partial class WidgetDeployer(
             WidgetStore.DeleteQuietly(store.VersionsDirectory(widget.Slug));
         else
             store.PruneVersions(widget.Slug, keep);
+        await PruneArchiveAsync(widget.Slug, widget.Revision, keep, cancellationToken);
 
         return (model, keep > 0 ? archivedVersion : null);
+    }
+
+    /// <summary>Keeps the live revision and the newest <paramref name="keep"/> others in the shared archive.</summary>
+    private async Task PruneArchiveAsync(string slug, string live, int keep, CancellationToken cancellationToken)
+    {
+        if (!archive.IsShared)
+            return;
+        try
+        {
+            var old = (await archive.ListAsync(slug, cancellationToken)).Where(r => r != live).Skip(Math.Max(0, keep));
+            foreach (var revision in old)
+                await archive.DeleteAsync(slug, revision, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogArchiveCleanupFailed(ex, slug);
+        }
+    }
+
+    /// <summary>Tells other instances; a lost message is caught up by their periodic reconcile.</summary>
+    private async Task AnnounceAsync(string slug, string? revision, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await changeBus.PublishAsync(slug, revision, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogAnnounceFailed(ex, slug);
+        }
     }
 
     private async Task NotifyAsync(Func<IWidgetLifecycleListener, Task> notify)
@@ -356,6 +492,18 @@ public sealed partial class WidgetDeployer(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Rolled widget {Slug} back to version {VersionId}")]
     private partial void LogRolledBack(string slug, string versionId);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Could not remove old revisions of widget {Slug} from the archive"
+    )]
+    private partial void LogArchiveCleanupFailed(Exception exception, string slug);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Could not tell other instances about widget {Slug}; they will catch up when they next reconcile"
+    )]
+    private partial void LogAnnounceFailed(Exception exception, string slug);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Widget lifecycle listener {Listener} failed")]
     private partial void LogListenerFailed(Exception exception, string listener);

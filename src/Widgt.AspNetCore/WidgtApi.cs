@@ -55,16 +55,18 @@ public static class WidgtApi
         CancellationToken cancellationToken
     ) => await deployer.UndeployAsync(slug, cancellationToken) ? TypedResults.NoContent() : TypedResults.NotFound();
 
-    internal static Results<Ok<WidgetVersionDto[]>, NotFound> Versions(
+    internal static async Task<Results<Ok<WidgetVersionDto[]>, NotFound>> Versions(
         string slug,
         IWidgetRegistry registry,
-        IWidgetDeployer deployer
+        IWidgetDeployer deployer,
+        CancellationToken cancellationToken
     )
     {
         if (!registry.TryGet(slug, out _))
             return TypedResults.NotFound();
+        var versions = await deployer.GetVersionsAsync(slug, cancellationToken);
         return TypedResults.Ok(
-            deployer.GetVersions(slug).Select(v => new WidgetVersionDto(v.VersionId, v.ArchivedAt, v.Version)).ToArray()
+            versions.Select(v => new WidgetVersionDto(v.VersionId, v.ArchivedAt, v.Version)).ToArray()
         );
     }
 

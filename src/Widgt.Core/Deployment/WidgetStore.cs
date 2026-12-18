@@ -221,7 +221,12 @@ public sealed partial class WidgetStore
     private static string CheckSlug(string slug) =>
         IsValidSlug(slug) ? slug : throw new ArgumentException($"\"{slug}\" is not a valid widget slug.", nameof(slug));
 
-    private static DateTimeOffset ParseVersionTime(string versionId) =>
+    /// <summary>The slugs this instance has live files for.</summary>
+    public IReadOnlyList<string> LocalSlugs() =>
+        [.. Directory.EnumerateDirectories(Root).Select(Path.GetFileName).OfType<string>().Where(IsValidSlug)];
+
+    /// <summary>When a version id (a revision) was made, or <see cref="DateTimeOffset.MinValue"/> for another shape.</summary>
+    internal static DateTimeOffset ParseVersionTime(string versionId) =>
         DateTimeOffset.TryParseExact(
             versionId.Split('-')[0],
             VersionIdFormat,

@@ -34,4 +34,17 @@ public sealed class WidgtOptions
 
     /// <summary>Gets the limits applied to uploaded packages.</summary>
     public PackageLimits Limits { get; set; } = new();
+
+    /// <summary>How instances of a scaled-out server keep level with each other.</summary>
+    public SyncOptions Sync { get; set; } = new();
+}
+
+/// <summary>How instances of a scaled-out server keep level, when there is a shared archive.</summary>
+public sealed class SyncOptions
+{
+    /// <summary>
+    /// How often, in seconds, each instance checks every widget against the database, catching up on change messages
+    /// it missed. 0 turns it off. Default 60.
+    /// </summary>
+    public int ReconcileSeconds { get; set; } = 60;
 }
