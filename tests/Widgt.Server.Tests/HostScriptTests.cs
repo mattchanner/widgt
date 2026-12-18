@@ -8,26 +8,29 @@ using Widgt.Tests;
 
 namespace Widgt.Server.Tests;
 
-public class PubSubTests(ServerFixture fixture) : IClassFixture<ServerFixture>
+public class HostScriptTests(ServerFixture fixture) : IClassFixture<ServerFixture>
 {
     private readonly WidgtServerFactory factory = fixture.Factory;
 
     private static string ShippedFeatures => Path.Combine(AppContext.BaseDirectory, "features");
 
-    [Fact]
-    public async Task Serves_the_broker_script_for_host_pages()
+    [Theory]
+    [InlineData(WidgtProtocol.PubSubHostScript, "WidgtPubSub")]
+    [InlineData(WidgtProtocol.HostComponentScript, "widgt-widget")]
+    [InlineData(WidgtProtocol.SignalRScript, "HubConnectionBuilder")]
+    public async Task Serves_the_scripts_for_host_pages(string path, string marker)
     {
         using var client = factory.CreateClient();
-        using var response = await client.GetAsync("/widgt/" + WidgtProtocol.PubSubHostScript);
+        using var response = await client.GetAsync("/widgt/" + path);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/javascript", response.Content.Headers.ContentType?.MediaType);
         Assert.Contains("nosniff", response.Headers.GetValues("X-Content-Type-Options"));
-        Assert.Contains("WidgtPubSub", await response.Content.ReadAsStringAsync());
+        Assert.Contains(marker, await response.Content.ReadAsStringAsync());
         Assert.NotNull(response.Headers.ETag);
 
-        // Revalidation answers 304, so host pages pick up a new broker after an upgrade without refetching it each time.
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/widgt/" + WidgtProtocol.PubSubHostScript);
+        // Revalidation answers 304, so host pages pick up a new script after an upgrade without refetching it each time.
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/widgt/" + path);
         request.Headers.IfNoneMatch.Add(response.Headers.ETag);
         using var revalidated = await client.SendAsync(request);
         Assert.Equal(HttpStatusCode.NotModified, revalidated.StatusCode);
