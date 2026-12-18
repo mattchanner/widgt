@@ -238,6 +238,9 @@ public sealed partial class WidgetDeployer(
             var staging = store.NewStagingPath();
             CopyDirectory(versionDirectory, staging);
 
+            // Versions archived before Widgt gave start pages the widget object gain it now; injecting is idempotent.
+            featureInjector.Inject(widget, staging);
+
             var (model, _) = await ActivateAsync(widget, staging, cancellationToken);
             WidgetStore.DeleteQuietly(staging);
 

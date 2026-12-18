@@ -15,4 +15,7 @@
   <license>MIT</license>
   <icon src="icon.svg"/>
   <content src="index.html"/>
+  <!-- Other cities, as "City=Time/Zone" separated by ";". Empty means each language's own four, from strings.js. A host or
+       the widget can set it through widget.preferences. -->
+  <preference name="cities" value=""/>
 </widget>

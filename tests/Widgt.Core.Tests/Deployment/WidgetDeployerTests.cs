@@ -192,7 +192,10 @@ public class WidgetDeployerTests : IDisposable
 
         Assert.True(registry.TryGet("e-w", out var live));
         Assert.Equal("1.0", live.Widget.Version);
-        Assert.Equal("one", File.ReadAllText(Path.Combine(live.RootDirectory, "index.html")));
+        Assert.Equal(
+            "one",
+            TestPackages.WithoutRuntime(File.ReadAllText(Path.Combine(live.RootDirectory, "index.html")))
+        );
         Assert.Equal("1.0", (await repository.FindBySlugAsync("e-w"))!.Version);
         Assert.Empty(deployer.GetVersions("e-w"));
     }
@@ -217,7 +220,10 @@ public class WidgetDeployerTests : IDisposable
         var restored = await deployer.RollbackAsync("e-w");
 
         Assert.Equal("1.0", restored!.Widget.Version);
-        Assert.Equal("one", File.ReadAllText(Path.Combine(restored.RootDirectory, "index.html")));
+        Assert.Equal(
+            "one",
+            TestPackages.WithoutRuntime(File.ReadAllText(Path.Combine(restored.RootDirectory, "index.html")))
+        );
         Assert.True(registry.TryGet("e-w", out var live) && live.Widget.Version == "1.0");
 
         // The version that was rolled back is itself archived, so the rollback can be undone.
@@ -377,5 +383,44 @@ public class WidgetDeployerTests : IDisposable
             Path.Combine(directory, FolderFeatureCatalog.ManifestFileName),
             $"<feature><name>{id}</name>{includes}</feature>"
         );
+    }
+
+    [Fact]
+    public async Task Rollback_adds_the_runtime_to_an_old_version()
+    {
+        await deployer.DeployAsync(TestPackages.Simple("http://e/old", version: "1", body: "one"));
+        await deployer.DeployAsync(TestPackages.Simple("http://e/old", version: "2", body: "two"));
+
+        // A version archived before Widgt added the widget object has plain start pages.
+        var archived = Directory.GetDirectories(store.VersionsDirectory("e-old")).Single();
+        File.WriteAllText(Path.Combine(archived, "index.html"), "one");
+
+        var restored = await deployer.RollbackAsync("e-old");
+
+        var html = File.ReadAllText(Path.Combine(restored!.RootDirectory, "index.html"));
+        Assert.Contains("id=\"widgt-widget\"", html);
+        Assert.Equal("one", TestPackages.WithoutRuntime(html));
+    }
+
+    [Fact]
+    public async Task Rollback_does_not_add_feature_scripts_twice()
+    {
+        var feature = Path.Combine(settings.FeatureDirectory, "extra");
+        Directory.CreateDirectory(feature);
+        File.WriteAllText(
+            Path.Combine(feature, "feature.xml"),
+            "<feature><name>extra</name><script src=\"lib.js\"/><stylesheet src=\"lib.css\"/></feature>"
+        );
+        File.WriteAllText(Path.Combine(feature, "lib.js"), "");
+        File.WriteAllText(Path.Combine(feature, "lib.css"), "");
+        const string Extra = "<feature name=\"extra\"/>";
+
+        await deployer.DeployAsync(TestPackages.Simple("http://e/featured", Extra, version: "1"));
+        await deployer.DeployAsync(TestPackages.Simple("http://e/featured", Extra, version: "2"));
+        var restored = await deployer.RollbackAsync("e-featured");
+
+        var html = File.ReadAllText(Path.Combine(restored!.RootDirectory, "index.html"));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(html, "file=lib\\.js"));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(html, "file=lib\\.css"));
     }
 }
