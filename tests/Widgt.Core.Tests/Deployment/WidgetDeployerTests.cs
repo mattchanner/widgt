@@ -132,11 +132,11 @@ public class WidgetDeployerTests
     }
 
     [Test]
-    public void Rejects_a_named_start_file_that_is_missing()
+    public async Task Rejects_a_named_start_file_that_is_missing()
     {
         using var package = TestPackages.Simple("http://e/w", "<content src=\"missing.html\"/>");
 
-        var ex = Assert.ThrowsAsync<WidgetPackageException>(async () => await deployer.DeployAsync(package));
+        var ex = await Assert.ThrowsAsync<WidgetPackageException>(async () => await deployer.DeployAsync(package));
         Assert.That(ex!.Errors, Has.Some.Contains("missing.html"));
     }
 
@@ -291,11 +291,11 @@ public class WidgetDeployerTests
     }
 
     [Test]
-    public void Rejects_a_widget_requiring_a_missing_feature()
+    public async Task Rejects_a_widget_requiring_a_missing_feature()
     {
         using var package = TestPackages.Simple("http://e/w", "<feature name=\"http://example.com/camera\"/>");
 
-        var ex = Assert.ThrowsAsync<WidgetPackageException>(async () => await deployer.DeployAsync(package));
+        var ex = await Assert.ThrowsAsync<WidgetPackageException>(async () => await deployer.DeployAsync(package));
         Assert.That(ex!.Errors, Has.Some.Contains("http://example.com/camera"));
     }
 
