@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Messages</title>
+  <link rel="stylesheet" href="messages.css">
+</head>
+<body>
+  <ol id="log" class="log" aria-live="polite" aria-label="Messages"></ol>
+  <p id="empty" class="empty">Messages between widgets on this page show up here. Try sending <code>random</code> to <code>life.command</code> with Game of Life on the board.</p>
+  <form id="send" class="send">
+    <label>Topic <input id="topic" name="topic" list="topics" value="life.command" required maxlength="200" autocomplete="off" spellcheck="false"></label>
+    <label>Data <input id="data" name="data" value="random" autocomplete="off" spellcheck="false"></label>
+    <button type="submit">Send</button>
+    <datalist id="topics"></datalist>
+  </form>
+  <script src="messages.js"></script>
+</body>
+</html>

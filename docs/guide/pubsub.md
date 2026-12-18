@@ -1,0 +1,115 @@
+# Widgets talking to each other
+
+Widgets on the same page can send each other messages. One widget publishes to a topic, and every other widget
+subscribed to that topic receives the message. Use it to keep widgets in step, for example a calendar that tells the
+others which day is selected, or one widget that controls another.
+
+It has two halves:
+
+- **In each widget**, the `http://widgt.com/pubsub` feature adds `widgt.pubsub.publish` and
+  `widgt.pubsub.subscribe`.
+- **In the page that shows the widgets**, a small broker passes messages between the iframes. Widgt serves the
+  broker, so a host page only has to load it.
+
+Messages travel between windows with `postMessage`. They never go to the server.
+
+## In a widget
+
+Ask for the feature in `config.xml`:
+
+```xml
+<feature name="http://widgt.com/pubsub" required="false"/>
+```
+
+The server adds a script to the top of the start page, so `widgt.pubsub` is ready before your own scripts run.
+
+```js
+const pubsub = window.widgt?.pubsub;   // undefined if the server doesn't have the feature
+
+// Send. data can be anything structured clone copies: strings, numbers, objects, arrays, dates...
+pubsub?.publish("calendar.day", { date: "2026-12-18" });
+
+// Receive. Returns a function that ends the subscription.
+const unsubscribe = pubsub?.subscribe("calendar.day", (data, message) => {
+  console.log(`${message.from} chose ${data.date}`);
+});
+```
+
+- A topic is any string of 1 to 200 characters. Dotted names such as `calendar.day` keep them tidy, but the dots mean
+  nothing to Widgt: topics match exactly.
+- Subscribe to `"*"` to receive every topic. You can't publish to `"*"`.
+- A widget never receives its own messages.
+- With `required="false"`, a widget still deploys on a server without the feature. Check for `window.widgt?.pubsub`
+  before you use it, as above. Leave `required` out if the widget is no use without pub/sub.
+- Opened on its own, outside a host page, a widget's messages go nowhere and none arrive.
+
+> [!WARNING]
+> A widget doesn't know which page hosts it, so whatever it publishes reaches any page that embeds it. Don't publish
+> secrets.
+
+## In the host page
+
+Load the broker from your Widgt server, and create it **before** adding any widget iframes, so it hears each
+widget's subscriptions as the widget loads:
+
+```html
+<script src="https://widgets.example.com/widgt/_host/pubsub.js"></script>
+<script>
+  const broker = WidgtPubSub.createBroker();
+</script>
+```
+
+The script is at `{Widgt:WidgetPathPrefix}/_host/pubsub.js`, which is `/widgt/_host/pubsub.js` by default. It's a
+plain script, so a page on any origin can load it without CORS.
+
+Every iframe in the page takes part. `createBroker` takes these options, all optional:
+
+| Option | |
+| --- | --- |
+| `root` | Only iframes inside this element take part. Defaults to the whole document. |
+| `name(frame)` | The name a widget's messages carry as `from`. Defaults to the frame's `data-widgt` attribute, then its `title`, then its URL. |
+| `allow({ action, topic, widget, frame })` | Return `false` to refuse. `action` is `"publish"` or `"subscribe"`. Defaults to allowing everything. |
+| `onMessage({ topic, data, from })` | Called for every message, for example to log them. |
+
+The page can take part too:
+
+```js
+broker.publish("theme", "dark");                       // from is "host"
+const stop = broker.subscribe("calendar.day", (data, message) => { /* ... */ });
+broker.dispose();                                       // stop brokering
+```
+
+### Deciding who can say what
+
+`allow` is where a host enforces its own rules. For example, to let only the calendar publish `calendar.*` topics:
+
+```js
+WidgtPubSub.createBroker({
+  allow: ({ action, topic, widget }) =>
+    action !== "publish" || !topic.startsWith("calendar.") || widget === "example-com-calendar",
+});
+```
+
+The broker only accepts messages from iframes in the page. It checks that each message comes from the origin the
+frame was loaded from, and posts messages to that origin. A widget in a sandbox without `allow-same-origin` has no
+origin of its own, so the broker posts to it with `"*"`.
+
+## Try it
+
+The [dashboard sample](embedding.md#the-dashboard-sample) runs the broker. Pin **Game of Life** and **Messages**:
+
+- Messages lists every message on the board. Game of Life publishes `life.state` when it starts, stops or clears,
+  and every 50 generations.
+- Send `pause`, `play`, `step`, `random` or `clear` to `life.command` from Messages, and Game of Life obeys.
+
+## The protocol
+
+You only need this to write your own broker or widget script. Every message is a plain object with
+`protocol: "widgt.pubsub"` and `version: 1`, plus:
+
+| From | `type` | Other fields |
+| --- | --- | --- |
+| Widget to host | `hello` | None. Sent when a page loads; the host forgets the frame's earlier subscriptions. |
+| Widget to host | `subscribe`, `unsubscribe` | `topic` |
+| Widget to host | `publish` | `topic`, `data` |
+| Host to widget | `message` | `topic`, `data`, `from` |

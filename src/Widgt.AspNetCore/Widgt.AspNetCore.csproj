@@ -10,6 +10,9 @@
     <ProjectReference Include="..\Widgt.Contracts\Widgt.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Content\pubsub-host.js" LogicalName="Widgt.AspNetCore.pubsub-host.js" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Widgt.Server.Tests" />
   </ItemGroup>
 </Project>

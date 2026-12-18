@@ -77,5 +77,6 @@ The server comes with:
 | Name | |
 | --- | --- |
 | `http://widgt.com/live-reload` | Reloads a widget's page when it is redeployed. See [Embedding](embedding.md#widgets-that-reload-themselves). |
+| `http://widgt.com/pubsub` | Lets widgets on the same page send each other messages. See [Widgets talking to each other](pubsub.md). |
 | `echo` | A server side example that echoes the request. Needs Smolt scripting. |
 | `proverbs` | The server side half of the Proverbs sample widget. Needs Smolt scripting. |
