@@ -170,3 +170,9 @@ data/
 TestResults/
 .idea/
 .vs/
+
+# DocFX output (built by the Website workflow)
+docs/_site/
+docs/api/*.yml
+docs/api/.manifest
+/_site/

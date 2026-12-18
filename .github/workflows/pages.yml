@@ -1,0 +1,80 @@
+name: Website
+
+# Builds the landing page (site/), the DocFX documentation (docs/, served under /docs/) and the live demo widgets
+# (unpacked from samples/widgets into /demo/), and publishes them to GitHub Pages from master. Pull requests build the
+# site without publishing it. In the repository's Settings > Pages, Source must be "GitHub Actions".
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'site/**'
+      - 'docs/**'
+      - 'logo/**'
+      - 'src/**'
+      - 'samples/widgets/*.wgt'
+      - '.config/dotnet-tools.json'
+      - 'global.json'
+      - '.github/workflows/pages.yml'
+  pull_request:
+    paths:
+      - 'site/**'
+      - 'docs/**'
+      - 'logo/**'
+      - 'src/**'
+      - 'samples/widgets/*.wgt'
+      - '.config/dotnet-tools.json'
+      - 'global.json'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # DocFX builds the projects to read their public API for the reference pages.
+      - name: Build the docs
+        run: |
+          dotnet tool restore
+          dotnet docfx docs/docfx.json --warningsAsErrors
+
+      - name: Assemble the site
+        run: |
+          mkdir -p _site/assets _site/demo
+          cp -r site/. _site/
+          cp logo/widgt-softer.svg _site/assets/
+          cp -r docs/_site _site/docs
+          for widget in life world-clocks bubble-blast; do
+            python3 -m zipfile -e "samples/widgets/$widget.wgt" "_site/demo/$widget"
+          done
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v6
+      - id: deployment
+        uses: actions/deploy-pages@v5
