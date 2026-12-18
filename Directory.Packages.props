@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-    <AspNetCoreVersion>10.0.16</AspNetCoreVersion>
+    <AspNetCoreVersion>11.0.1</AspNetCoreVersion>
   </PropertyGroup>
   <ItemGroup>
     <!-- Runtime -->
