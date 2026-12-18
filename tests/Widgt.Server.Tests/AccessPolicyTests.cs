@@ -54,6 +54,14 @@ public class AccessPolicyTests
     }
 
     [Fact]
+    public void International_names_are_sent_as_ascii()
+    {
+        var policy = AccessPolicy.Build([Access("https://b\u00fccher.de", subdomains: true)])!;
+        Assert.Contains("connect-src 'self' https://xn--bcher-kva.de https://*.xn--bcher-kva.de;", policy);
+        Assert.All(policy, c => Assert.InRange(c, ' ', '~'));
+    }
+
+    [Fact]
     public void Wildcard_access_means_no_policy()
     {
         Assert.Null(AccessPolicy.Build([Access("https://ok.com"), Access("*")]));
