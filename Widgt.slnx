@@ -1,6 +1,6 @@
 <Solution>
   <Folder Name="/samples/">
-    <Project Path="samples/Widgt.Embedding/Widgt.Embedding.csproj" />
+    <Project Path="samples/Widgt.Dashboard/Widgt.Dashboard.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Widgt.AspNetCore/Widgt.AspNetCore.csproj" />

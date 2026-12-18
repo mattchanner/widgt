@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets"
+        id="https://example.org/widgt/life"
+        version="1.0"
+        width="320"
+        height="360">
+  <name>Game of Life</name>
+  <name xml:lang="fr">Jeu de la vie</name>
+  <name xml:lang="de">Spiel des Lebens</name>
+  <description>Conway's cellular automaton. Draw cells, then press play.</description>
+  <description xml:lang="fr">L'automate cellulaire de Conway. Dessinez des cellules, puis lancez.</description>
+  <description xml:lang="de">Conways zellulärer Automat. Zellen zeichnen, dann starten.</description>
+  <author>Widgt samples</author>
+  <license>MIT</license>
+  <icon src="icon.svg"/>
+  <content src="index.html"/>
+</widget>

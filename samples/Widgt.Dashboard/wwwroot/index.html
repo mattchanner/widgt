@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Widget board</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='1' width='6' height='6' rx='1' fill='%232b59c3'/%3E%3Crect x='9' y='1' width='6' height='9' rx='1' fill='%235b6876'/%3E%3Crect x='1' y='9' width='6' height='6' rx='1' fill='%235b6876'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="bar">
+    <h1>Widget board</h1>
+    <p class="server">Widgets from <a id="server-link" href="#"></a></p>
+    <label class="language">Language
+      <select id="language">
+        <option value="">Browser default</option>
+        <option value="en">English</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+        <option value="es">Español</option>
+      </select>
+    </label>
+    <span id="connection" class="connection" data-state="connecting" role="status">Connecting</span>
+  </header>
+
+  <div class="layout">
+    <aside class="side">
+      <section aria-labelledby="catalogue-heading">
+        <h2 id="catalogue-heading">Available widgets</h2>
+        <ul id="catalogue" class="catalogue"></ul>
+      </section>
+
+      <section aria-labelledby="activity-heading" class="activity">
+        <h2 id="activity-heading">Activity</h2>
+        <ol id="activity" class="log" aria-live="polite"></ol>
+      </section>
+    </aside>
+
+    <main id="board" class="board" aria-label="Your board">
+      <p id="board-empty" class="board-empty">Add a widget from the list to pin it here. Your board is saved in this browser.</p>
+    </main>
+  </div>
+
+  <template id="catalogue-item">
+    <li class="entry">
+      <img class="entry-icon" alt="" width="32" height="32">
+      <div class="entry-text">
+        <strong class="entry-name"></strong>
+        <span class="entry-description"></span>
+      </div>
+      <button type="button" class="entry-add">Add</button>
+    </li>
+  </template>
+
+  <template id="tile">
+    <article class="tile">
+      <header class="tile-bar">
+        <h3 class="tile-name"></h3>
+        <button type="button" class="tile-action" data-action="reload" title="Reload" aria-label="Reload">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5V5h-2.5"/></svg>
+        </button>
+        <button type="button" class="tile-action" data-action="details" title="Details" aria-label="Details">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 7.2V11M8 5v.1"/></svg>
+        </button>
+        <button type="button" class="tile-action" data-action="remove" title="Remove from board" aria-label="Remove from board">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>
+        </button>
+      </header>
+      <div class="tile-body">
+        <!-- Widgets are served from the Widgt server's origin, not this page's, so allow-same-origin gives them their own
+             origin (needed for module scripts and storage) without access to this page. -->
+        <iframe class="tile-frame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer" loading="lazy"></iframe>
+        <div class="tile-gone" hidden>
+          <p>This widget was removed from the server.</p>
+          <button type="button" data-action="remove">Remove from board</button>
+        </div>
+      </div>
+      <footer class="tile-size"></footer>
+    </article>
+  </template>
+
+  <dialog id="details" class="details">
+    <form method="dialog">
+      <h2 id="details-name"></h2>
+      <dl id="details-list"></dl>
+      <button type="submit">Close</button>
+    </form>
+  </dialog>
+
+  <script src="lib/signalr.min.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

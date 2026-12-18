@@ -7,3 +7,11 @@
 *.jpg    binary
 *.db     binary
 *.min.js -text
+
+# Sample widget sources are packed byte for byte, so keep them identical on every platform.
+samples/widgets/src/**/*.html eol=lf
+samples/widgets/src/**/*.css  eol=lf
+samples/widgets/src/**/*.js   eol=lf
+samples/widgets/src/**/*.xml  eol=lf
+samples/widgets/src/**/*.svg  eol=lf
+samples/widgets/src/**/*.json eol=lf

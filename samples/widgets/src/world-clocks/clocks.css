@@ -1,0 +1,53 @@
+:root {
+  --paper: #f4f1e8;
+  --ink: #1f3a5f;
+  --muted: #5d6f86;
+  --night: #16263b;
+  --night-ink: #e9eef5;
+  --accent: #d1495b;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  background: #e9e5da;
+  color: var(--ink);
+}
+
+.clocks {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  height: 100%;
+  padding: 8px;
+}
+
+.clock {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--paper);
+  transition: background 0.6s, color 0.6s;
+}
+
+.clock.night { background: var(--night); color: var(--night-ink); }
+
+.face { width: 64px; height: 64px; flex: none; }
+.dial { fill: #fff; stroke: currentColor; stroke-width: 2; }
+.night .dial { fill: #22364f; }
+.ticks line { stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.hand { stroke: currentColor; stroke-linecap: round; }
+.hour { stroke-width: 5; }
+.minute { stroke-width: 3.5; }
+.second { stroke: var(--accent); stroke-width: 1.5; }
+.pin { fill: var(--accent); }
+
+.text { min-width: 0; }
+.city { margin: 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.time { margin: 0; font-size: 20px; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.when { margin: 0; font-size: 11px; opacity: 0.75; }

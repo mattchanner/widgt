@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets"
+        id="https://example.org/widgt/proverbs"
+        version="1.0"
+        width="320"
+        height="200">
+  <name>Proverbs</name>
+  <description>A proverb from the server, fetched from a Smolt feature script.</description>
+  <author>Widgt samples</author>
+  <license>MIT</license>
+  <icon src="icon.svg"/>
+  <content src="index.html"/>
+  <!-- Required: a server without the proverbs feature (or with scripting off) rejects this widget. -->
+  <feature name="proverbs"/>
+</widget>

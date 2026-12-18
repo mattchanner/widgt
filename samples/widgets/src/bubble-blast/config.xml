@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets"
+        id="https://github.com/mattchanner/bubble-blast-clone"
+        version="0.2.0"
+        width="360"
+        height="600">
+  <name>Bubble Blast</name>
+  <description>Tap bubbles to grow and pop them, and set off chain reactions to clear the board.</description>
+  <author href="https://github.com/mattchanner">Matt Channer</author>
+  <license href="https://github.com/mattchanner/bubble-blast-clone/blob/master/LICENSE">MIT. Fredoka font: SIL Open Font License 1.1.</license>
+  <icon src="icon.svg"/>
+  <content src="index.html"/>
+</widget>
