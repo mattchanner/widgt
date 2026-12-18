@@ -1,4 +1,5 @@
-// Shows every pub/sub message on the page (a subscription to "*") and sends messages of your own.
+// Shows every pub/sub message on the page (a subscription to "*") and sends messages of your own. On a host that
+// lets widgets resize, it grows with its log, up to 480px tall.
 (function () {
   "use strict";
 
@@ -11,6 +12,18 @@
   const topicList = document.getElementById("topics");
   const seenTopics = new Set();
   const pubsub = window.widgt && window.widgt.pubsub;
+  const host = window.widgt && window.widgt.host;
+  const maxHeight = 480;
+  let askedFor = 0;
+
+  /** Asks the host for room to show the whole log, up to maxHeight; a host that says no leaves it scrolling. */
+  function grow() {
+    if (!host) return;
+    const wanted = Math.min(maxHeight, Math.ceil(window.innerHeight + log.scrollHeight - log.clientHeight));
+    if (wanted <= window.innerHeight || wanted <= askedFor) return;
+    askedFor = wanted;
+    host.resize({ height: wanted }).catch(() => {});
+  }
 
   function add(topic, data, from, mine) {
     const item = document.createElement("li");
@@ -35,8 +48,9 @@
     item.append(topicLabel, fromLabel, time, body);
     log.append(item);
     while (log.children.length > maxEntries) log.firstElementChild.remove();
-    log.scrollTop = log.scrollHeight;
     empty.hidden = true;
+    grow();
+    log.scrollTop = log.scrollHeight;
 
     if (!seenTopics.has(topic)) {
       seenTopics.add(topic);
