@@ -13,6 +13,8 @@ Built on .NET 10 and ASP.NET Core. Version 2 is a rewrite of the original 2014 O
 
 ## Features
 
+- **The W3C widget object**: every widget page gets `window.widget`, with its manifest's details and `preferences`
+  that start from `config.xml` and are remembered between visits.
 - **Manifest localization**: `xml:lang` elements in `config.xml` are matched against `Accept-Language`.
 - **Folder localization**: `locales/{lang}/…` copies of files are served in preference to the originals. A host can
   choose the language in the URL (`/widgt/{slug}/locales/fr/…`) instead of relying on the browser's.

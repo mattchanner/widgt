@@ -15,4 +15,8 @@
   <license>MIT</license>
   <icon src="icon.svg"/>
   <content src="index.html"/>
+  <!-- The clocks, as "City=Time/Zone" separated by ";". A host or the widget can change them through widget.preferences. -->
+  <preference name="cities" value="London=Europe/London;New York=America/New_York;Tokyo=Asia/Tokyo;Sydney=Australia/Sydney"/>
+  <preference name="cities" xml:lang="fr" value="Paris=Europe/Paris;Montréal=America/Toronto;Tokyo=Asia/Tokyo;Nouméa=Pacific/Noumea"/>
+  <preference name="cities" xml:lang="de" value="Berlin=Europe/Berlin;New York=America/New_York;Peking=Asia/Shanghai;Sydney=Australia/Sydney"/>
 </widget>

@@ -74,4 +74,10 @@ public static class WidgtProtocol
     /// default prefix it is <c>/widgt/_host/pubsub.js</c>. No widget slug can start with an underscore.
     /// </summary>
     public const string PubSubHostScript = "_host/pubsub.js";
+
+    /// <summary>
+    /// The path, under the widget path prefix, of the script that gives every widget page its W3C <c>window.widget</c>
+    /// object. With the default prefix it is <c>/widgt/_runtime/widget.js</c>.
+    /// </summary>
+    public const string WidgetRuntimeScript = "_runtime/widget.js";
 }

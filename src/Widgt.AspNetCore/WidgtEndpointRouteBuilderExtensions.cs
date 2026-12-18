@@ -55,6 +55,16 @@ public static class WidgtEndpointRouteBuilderExtensions
             .WithName("WidgtPubSubHostScript")
             .ExcludeFromDescription();
 
+        // The W3C widget object every widget start page loads.
+        endpoints
+            .MapMethods(
+                $"{options.WidgetPathPrefix.TrimEnd('/')}/{WidgtProtocol.WidgetRuntimeScript}",
+                [HttpMethods.Get, HttpMethods.Head],
+                HostScripts.WidgetRuntime
+            )
+            .WithName("WidgtWidgetRuntimeScript")
+            .ExcludeFromDescription();
+
         endpoints
             .MapMethods(
                 options.FeaturePathPrefix,

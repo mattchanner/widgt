@@ -14,10 +14,19 @@ internal static class HostScripts
         Load("Widgt.AspNetCore.pubsub-host.js")
     );
 
+    private static readonly Lazy<(byte[] Content, EntityTagHeaderValue ETag)> RuntimeScript = new(() =>
+        Load("Widgt.AspNetCore.widget-runtime.js")
+    );
+
     /// <summary>The pub/sub broker, <c>pubsub-host.js</c>. A plain script, so any origin can load it with a script tag.</summary>
-    public static IResult PubSub(HttpContext context)
+    public static IResult PubSub(HttpContext context) => Script(context, PubSubScript.Value);
+
+    /// <summary>The W3C widget object, <c>widget-runtime.js</c>, which every widget start page loads.</summary>
+    public static IResult WidgetRuntime(HttpContext context) => Script(context, RuntimeScript.Value);
+
+    private static IResult Script(HttpContext context, (byte[] Content, EntityTagHeaderValue ETag) script)
     {
-        var (content, etag) = PubSubScript.Value;
+        var (content, etag) = script;
         var headers = context.Response.Headers;
         headers.XContentTypeOptions = "nosniff";
         headers.CacheControl = "no-cache";

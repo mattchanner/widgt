@@ -1,4 +1,5 @@
-// Four analog clocks. Text comes from strings.js, which the server picks by language.
+// Analog clocks for the cities in the "cities" preference (see config.xml), or strings.js where there is no widget
+// object, as on a static copy of the page. Text comes from strings.js, which the server picks by language.
 (function () {
   "use strict";
 
@@ -8,7 +9,28 @@
   const container = document.getElementById("clocks");
   const template = document.getElementById("clock");
 
-  const clocks = strings.cities.map((city) => {
+  // "London=Europe/London;Tokyo=Asia/Tokyo" from widget.preferences, skipping entries that aren't a known zone.
+  function citiesFromPreferences() {
+    const value = window.widget && window.widget.preferences.getItem("cities");
+    if (!value) return null;
+    const cities = value
+      .split(";")
+      .map((entry) => entry.split("="))
+      .filter(([name, zone]) => name && zone && isZone(zone.trim()))
+      .map(([name, zone]) => ({ name: name.trim(), zone: zone.trim() }));
+    return cities.length > 0 ? cities : null;
+  }
+
+  function isZone(zone) {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: zone });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  const clocks = (citiesFromPreferences() || strings.cities).map((city) => {
     const node = template.content.firstElementChild.cloneNode(true);
     node.querySelector(".city").textContent = city.name;
 
