@@ -4,6 +4,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Widgt.AspNetCore.Hosting;
 using Widgt.AspNetCore.Scripting;
 using Widgt.Core;
 using Widgt.Core.Deployment;
@@ -30,11 +31,7 @@ internal sealed partial class WidgetContentHandler(
             return TypedResults.NotFound();
 
         // Only deployed widgets are counted, so the slug tag can't be made to grow by requesting made up names.
-        context.Response.OnCompleted(() =>
-        {
-            WidgtTelemetry.RecordWidgetRequest(widget.Slug, context.Response.StatusCode);
-            return Task.CompletedTask;
-        });
+        HostTelemetry.CountWidgetRequest(context, widget.Slug);
 
         path ??= string.Empty;
 
@@ -151,10 +148,10 @@ internal sealed partial class WidgetContentHandler(
                     .Parameters.GroupBy(p => p.Name, StringComparer.Ordinal)
                     .ToDictionary(g => g.Key, g => g.First().Value, StringComparer.Ordinal);
 
+                var invocation = new ServerFeatureInvocation(widget, feature, include, script, parameters, path);
                 if (
-                    await handler.HandleAsync(
-                        context,
-                        new ServerFeatureInvocation(widget, feature, include, script, parameters, path)
+                    await HostTelemetry.TrackScriptAsync(context, feature.Id, widget.Slug, () =>
+                        handler.HandleAsync(context, invocation)
                     )
                 )
                 {
