@@ -3,6 +3,7 @@
 
 using Widgt.AspNetCore;
 using Widgt.Data;
+using Widgt.Server;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,6 +16,8 @@ if (builder.Configuration.GetValue<bool>("Widgt:Scripting:Smolt"))
     builder.Services.AddWidgtSmolt();
 }
 
+// Traces, metrics and logs go to an OpenTelemetry collector when OTEL_EXPORTER_OTLP_ENDPOINT is set.
+builder.AddWidgtServerTelemetry();
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks().AddDbContextCheck<WidgtDbContext>();
 

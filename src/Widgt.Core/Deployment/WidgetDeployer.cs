@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2014-2026 Matt Channer
 
+using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Widgt.Core.Features;
@@ -70,10 +71,23 @@ public sealed partial class WidgetDeployer(
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
 
     /// <inheritdoc />
-    public async Task<DeploymentResult> DeployAsync(Stream package, CancellationToken cancellationToken = default)
+    public Task<DeploymentResult> DeployAsync(Stream package, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(package);
+        return WidgtTelemetry.TrackDeploymentAsync(
+            "deploy",
+            null,
+            activity => DeployCoreAsync(package, activity, cancellationToken),
+            _ => "success"
+        );
+    }
 
+    private async Task<DeploymentResult> DeployCoreAsync(
+        Stream package,
+        Activity? activity,
+        CancellationToken cancellationToken
+    )
+    {
         var limits = options.Value.Limits;
         var staging = store.NewStagingPath();
         var packageFile = staging + ".wgt";
@@ -89,6 +103,8 @@ public sealed partial class WidgetDeployer(
                 throw new WidgetPackageException(idErrors);
 
             widget.Slug = WidgetIdentifier.CreateSlug(widget.WidgetId);
+            activity?.SetTag("widgt.slug", widget.Slug);
+            activity?.SetTag("widgt.widget_id", widget.WidgetId);
             LogDeploying(widget.WidgetId, widget.Slug);
 
             if (
@@ -132,7 +148,15 @@ public sealed partial class WidgetDeployer(
     }
 
     /// <inheritdoc />
-    public async Task<bool> UndeployAsync(string slug, CancellationToken cancellationToken = default)
+    public Task<bool> UndeployAsync(string slug, CancellationToken cancellationToken = default) =>
+        WidgtTelemetry.TrackDeploymentAsync(
+            "undeploy",
+            slug,
+            _ => UndeployCoreAsync(slug, cancellationToken),
+            removed => removed ? "success" : "not_found"
+        );
+
+    private async Task<bool> UndeployCoreAsync(string slug, CancellationToken cancellationToken)
     {
         if (!WidgetStore.IsValidSlug(slug))
             return false;
@@ -174,10 +198,22 @@ public sealed partial class WidgetDeployer(
         WidgetStore.IsValidSlug(slug) ? store.GetVersions(slug) : [];
 
     /// <inheritdoc />
-    public async Task<WidgetModel?> RollbackAsync(
+    public Task<WidgetModel?> RollbackAsync(
         string slug,
         string? versionId = null,
         CancellationToken cancellationToken = default
+    ) =>
+        WidgtTelemetry.TrackDeploymentAsync(
+            "rollback",
+            slug,
+            _ => RollbackCoreAsync(slug, versionId, cancellationToken),
+            model => model is null ? "not_found" : "success"
+        );
+
+    private async Task<WidgetModel?> RollbackCoreAsync(
+        string slug,
+        string? versionId,
+        CancellationToken cancellationToken
     )
     {
         if (!WidgetStore.IsValidSlug(slug))

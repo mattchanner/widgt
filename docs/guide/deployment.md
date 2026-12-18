@@ -31,6 +31,37 @@ The image:
 `GET /health` returns `200 Healthy` when the server can reach its database, and `503` when it can't. Point your
 orchestrator's readiness probe at it.
 
+## Monitoring
+
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` to an OpenTelemetry collector and the server sends it traces, metrics and logs over
+OTLP: its own, ASP.NET Core's (every request, Kestrel's connections) and Widgt's. Without it the server sends nothing.
+The service is named `widgt`; the other standard `OTEL_*` variables, such as `OTEL_EXPORTER_OTLP_HEADERS`, work too.
+
+To try it, run the standalone Aspire dashboard and point the server at it:
+
+```bash
+docker run --rm -p 18888:18888 -p 4317:18889 mcr.microsoft.com/dotnet/aspire-dashboard
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 dotnet run --project src/Widgt.Server
+```
+
+Then open <http://localhost:18888> (the login token is in the container's log).
+
+Widgt's own instruments, all under the name `Widgt`:
+
+| Instrument | Type | Tags | |
+| --- | --- | --- | --- |
+| `widgt.deployments` | counter | `widgt.operation` (`deploy`, `rollback`, `undeploy`), `widgt.outcome` (`success`, `invalid`, `conflict`, `too_large`, `not_found`, `error`) | Deployments, rollbacks and removals |
+| `widgt.deployment.duration` | histogram, seconds | `widgt.operation` | How long they take |
+| `widgt.widget.requests` | counter | `widgt.slug`, `http.response.status_code` | Requests to deployed widgets, files and feature scripts alike |
+| `widgt.script.runs` | counter | `widgt.feature`, `widgt.outcome` (`handled`, `not_handled`, `error`) | Server side feature script runs; runs the client abandoned aren't counted |
+| `widgt.script.duration` | histogram, seconds | `widgt.feature` | How long scripts take |
+| `widgt.widgets.deployed` | gauge | | Widgets deployed now |
+
+Traces have a `widgt.deploy`, `widgt.rollback` or `widgt.undeploy` span for each deployment, tagged with
+`widgt.slug` and `widgt.widget_id`, and a `widgt.script` span for each script run. Widgt's traces and metrics never
+record request bodies, API keys or script output. Logs are exported too, though, and those include whatever feature
+scripts write with `Log`.
+
 ## Before you go live
 
 - **Set API keys**, and keep them in a secret store. See [Managing widgets](managing-widgets.md#api-keys).

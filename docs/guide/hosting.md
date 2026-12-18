@@ -63,6 +63,19 @@ configuration:
 builder.Services.AddWidgtSmolt(limits => limits.Timeout = TimeSpan.FromSeconds(1));
 ```
 
+## Telemetry
+
+Widgt reports traces and metrics through .NET's built in `ActivitySource` and `Meter`, both named
+`WidgtTelemetry.Name` (`"Widgt"`), so it adds no dependency. To collect them with OpenTelemetry:
+
+```csharp
+builder.Services.AddOpenTelemetry()
+    .WithTracing(t => t.AddSource(WidgtTelemetry.Name))
+    .WithMetrics(m => m.AddMeter(WidgtTelemetry.Name));
+```
+
+[Running in production](deployment.md#monitoring) lists the instruments.
+
 ## Reacting to deployments
 
 Implement `IWidgetLifecycleListener` to run code when a widget is deployed or removed, for example to warm a cache or

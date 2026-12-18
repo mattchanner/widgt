@@ -102,6 +102,7 @@ All settings live under `Widgt` (see `src/Widgt.Server/appsettings.json`):
 | `Security:AllowAnonymousManagement` | `false` | Development only |
 | `Security:CorsOrigins` | – | Browser origins allowed to call the API |
 | `Security:WidgetContentSecurityPolicy` | – | CSP header for widget files |
+| `Security:EnforceAccessRequests` | `false` | Limit widgets to the origins in their `<access>` elements |
 | `Scripting:Smolt` | `false` | Enable server side Smolt features |
 | `Scripting:SmoltLimits:*` | 2 s, 1M steps, 64 MiB | Per request limits for feature scripts |
 
