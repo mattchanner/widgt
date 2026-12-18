@@ -40,6 +40,16 @@ public sealed class LiveServer : IAsyncLifetime
 
     private string Root { get; }
 
+    private bool AnonymousManagement { get; init; } = true;
+
+    /// <summary>A server, not shared with other tests, where changing widgets is refused: no keys, no anonymous access.</summary>
+    public static async Task<LiveServer> StartLockedAsync()
+    {
+        var server = new LiveServer { AnonymousManagement = false };
+        await server.InitializeAsync();
+        return server;
+    }
+
     public ValueTask InitializeAsync()
     {
         factory.UseKestrel(0);
@@ -87,7 +97,10 @@ public sealed class LiveServer : IAsyncLifetime
             builder.UseSetting("Widgt:DeployDirectory", Path.Combine(server.Root, "widgets"));
             builder.UseSetting("Widgt:FeatureDirectory", Path.Combine(AppContext.BaseDirectory, "features"));
             builder.UseSetting("Widgt:SeedDirectory", "");
-            builder.UseSetting("Widgt:Security:AllowAnonymousManagement", "true");
+            builder.UseSetting(
+                "Widgt:Security:AllowAnonymousManagement",
+                server.AnonymousManagement ? "true" : "false"
+            );
             builder.ConfigureServices(services =>
                 services.AddSingleton<IStartupFilter>(new HostPagesFilter(server.HostPagesDirectory))
             );
