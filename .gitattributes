@@ -15,3 +15,7 @@ samples/widgets/src/**/*.js   eol=lf
 samples/widgets/src/**/*.xml  eol=lf
 samples/widgets/src/**/*.svg  eol=lf
 samples/widgets/src/**/*.json eol=lf
+
+# Git hooks run under sh, which chokes on CRLF
+.husky/* text eol=lf
+.husky/_/* text eol=lf

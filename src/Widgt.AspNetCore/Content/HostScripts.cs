@@ -10,7 +10,9 @@ namespace Widgt.AspNetCore.Content;
 /// <summary>Serves scripts that pages hosting widgets load, which ship inside this assembly.</summary>
 internal static class HostScripts
 {
-    private static readonly Lazy<(byte[] Content, EntityTagHeaderValue ETag)> PubSubScript = new(() => Load("Widgt.AspNetCore.pubsub-host.js"));
+    private static readonly Lazy<(byte[] Content, EntityTagHeaderValue ETag)> PubSubScript = new(() =>
+        Load("Widgt.AspNetCore.pubsub-host.js")
+    );
 
     /// <summary>The pub/sub broker, <c>pubsub-host.js</c>. A plain script, so any origin can load it with a script tag.</summary>
     public static IResult PubSub(HttpContext context)

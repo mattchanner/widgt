@@ -29,11 +29,25 @@ public static class WidgtServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.AddOptions<WidgtOptions>()
+        services
+            .AddOptions<WidgtOptions>()
             .Bind(configuration.GetSection(WidgtOptions.SectionName))
-            .Validate(o => IsPathPrefix(o.WidgetPathPrefix) && IsPathPrefix(o.FeaturePathPrefix), "Widgt path prefixes must start with '/' and must not end with '/'.")
-            .Validate(o => !string.Equals(o.WidgetPathPrefix, o.FeaturePathPrefix, StringComparison.OrdinalIgnoreCase), "Widgt:WidgetPathPrefix and Widgt:FeaturePathPrefix must differ.")
-            .Validate(o => o.Limits.MaxPackageBytes > 0 && o.Limits.MaxUncompressedBytes > 0 && o.Limits.MaxEntries > 0 && o.Limits.MaxManifestBytes > 0, "Widgt:Limits values must be positive.")
+            .Validate(
+                o => IsPathPrefix(o.WidgetPathPrefix) && IsPathPrefix(o.FeaturePathPrefix),
+                "Widgt path prefixes must start with '/' and must not end with '/'."
+            )
+            .Validate(
+                o => !string.Equals(o.WidgetPathPrefix, o.FeaturePathPrefix, StringComparison.OrdinalIgnoreCase),
+                "Widgt:WidgetPathPrefix and Widgt:FeaturePathPrefix must differ."
+            )
+            .Validate(
+                o =>
+                    o.Limits.MaxPackageBytes > 0
+                    && o.Limits.MaxUncompressedBytes > 0
+                    && o.Limits.MaxEntries > 0
+                    && o.Limits.MaxManifestBytes > 0,
+                "Widgt:Limits values must be positive."
+            )
             .Validate(o => o.MaxRetainedVersions >= 0, "Widgt:MaxRetainedVersions must not be negative.")
             .ValidateOnStart();
         services.AddSingleton<IPostConfigureOptions<WidgtOptions>, ResolveWidgtPaths>();
@@ -55,13 +69,23 @@ public static class WidgtServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IWidgetLifecycleListener, SignalRWidgetNotifier>());
 
         services.AddProblemDetails();
-        services.AddAuthentication()
-            .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(ApiKeyAuthenticationHandler.SchemeName, null);
+        services
+            .AddAuthentication()
+            .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(
+                ApiKeyAuthenticationHandler.SchemeName,
+                null
+            );
         services.AddAuthorization();
-        services.AddSingleton<IConfigureOptions<Microsoft.AspNetCore.Authorization.AuthorizationOptions>, ConfigureManagementPolicy>();
+        services.AddSingleton<
+            IConfigureOptions<Microsoft.AspNetCore.Authorization.AuthorizationOptions>,
+            ConfigureManagementPolicy
+        >();
 
         services.AddCors();
-        services.AddSingleton<IConfigureOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>, ConfigureWidgtCors>();
+        services.AddSingleton<
+            IConfigureOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>,
+            ConfigureWidgtCors
+        >();
 
         return services;
     }
@@ -107,11 +131,20 @@ public static class WidgtServiceCollectionExtensions
             options.AddPolicy(WidgtSecurityOptions.CorsPolicyName, policy =>
             {
                 var origins = security.Value.CorsOrigins.Where(o => !string.IsNullOrWhiteSpace(o)).ToArray();
-                if (origins.Contains("*")) policy.AllowAnyOrigin();
-                else policy.WithOrigins(origins);
+                if (origins.Contains("*"))
+                    policy.AllowAnyOrigin();
+                else
+                    policy.WithOrigins(origins);
 
-                policy.WithMethods("GET", "HEAD", "POST", "PUT", "DELETE")
-                    .WithHeaders("Content-Type", "Accept-Language", Widgt.Contracts.WidgtProtocol.ApiKeyHeader, "X-Requested-With", "X-SignalR-User-Agent");
+                policy
+                    .WithMethods("GET", "HEAD", "POST", "PUT", "DELETE")
+                    .WithHeaders(
+                        "Content-Type",
+                        "Accept-Language",
+                        Widgt.Contracts.WidgtProtocol.ApiKeyHeader,
+                        "X-Requested-With",
+                        "X-SignalR-User-Agent"
+                    );
             });
     }
 }

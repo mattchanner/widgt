@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2014-2026 Matt Channer
 
-using Microsoft.Extensions.Logging;
 using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
 using Widgt.Client;
 using Widgt.Contracts;
 using Widgt.Tests;
@@ -32,7 +32,9 @@ public sealed class WidgtServerFactory : WebApplicationFactory<Program>
 
         var feature = Path.Combine(FeatureDirectory, "test-feature");
         Directory.CreateDirectory(feature);
-        File.WriteAllText(Path.Combine(feature, "feature.xml"), """
+        File.WriteAllText(
+            Path.Combine(feature, "feature.xml"),
+            """
             <feature>
               <name>test-feature</name>
               <script src="lib.js"/>
@@ -41,9 +43,12 @@ public sealed class WidgtServerFactory : WebApplicationFactory<Program>
               <middleware src="broken.smolt" path="api/broken"/>
               <middleware src="readme.smolt" path="api/readme"/>
             </feature>
-            """);
+            """
+        );
         File.WriteAllText(Path.Combine(feature, "lib.js"), "window.testFeature = true;");
-        File.WriteAllText(Path.Combine(feature, "server.smolt"), """
+        File.WriteAllText(
+            Path.Combine(feature, "server.smolt"),
+            """
             let SECRET = "server-side-source"
 
             fun invoke(request, response, params) {
@@ -54,10 +59,13 @@ public sealed class WidgtServerFactory : WebApplicationFactory<Program>
                 response.write("param greeting: " + params["greeting"])
                 return true
             }
-            """);
+            """
+        );
 
         // Tries what a sandboxed script must not do, chosen by ?try=.
-        File.WriteAllText(Path.Combine(feature, "sandbox.smolt"), """
+        File.WriteAllText(
+            Path.Combine(feature, "sandbox.smolt"),
+            """
             fun invoke(request, response, params) {
                 let what = request.query["try"]
                 if (what == "file") { response.write(File.read("../../secret.txt")) }
@@ -67,16 +75,20 @@ public sealed class WidgtServerFactory : WebApplicationFactory<Program>
                 response.write("done")
                 return true
             }
-            """);
+            """
+        );
         // The example in README.md, kept word for word.
-        File.WriteAllText(Path.Combine(feature, "readme.smolt"), """
+        File.WriteAllText(
+            Path.Combine(feature, "readme.smolt"),
+            """
             fun invoke(request, response, params) {
                 Log.info("hello from ${request.path}")
                 response.contentType = "application/json"
                 response.write(Json.stringify({ greeting: params["greeting"], body: request.body }))
                 return true
             }
-            """);
+            """
+        );
         File.WriteAllText(Path.Combine(feature, "broken.smolt"), "fun invoke(request, response, params) {");
 
         // Files next to (not inside) the feature and deploy directories, which must never be reachable.
@@ -95,7 +107,8 @@ public sealed class WidgtServerFactory : WebApplicationFactory<Program>
     public HttpClient CreateClient(bool withApiKey)
     {
         var client = CreateClient();
-        if (withApiKey) client.DefaultRequestHeaders.Add(WidgtProtocol.ApiKeyHeader, ApiKey);
+        if (withApiKey)
+            client.DefaultRequestHeaders.Add(WidgtProtocol.ApiKeyHeader, ApiKey);
         return client;
     }
 
@@ -117,7 +130,10 @@ public sealed class WidgtServerFactory : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:Widgt", $"Data Source={Path.Combine(Root, "widgt.db")}");
         builder.UseSetting("Widgt:DeployDirectory", DeployDirectory);
         builder.UseSetting("Widgt:FeatureDirectory", FeatureDirectory);
-        builder.UseSetting("Widgt:Limits:MaxPackageBytes", maxPackageBytes.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        builder.UseSetting(
+            "Widgt:Limits:MaxPackageBytes",
+            maxPackageBytes.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        );
         builder.UseSetting("Widgt:Security:ApiKeys:0", ApiKey);
         builder.UseSetting("Widgt:Security:AllowAnonymousManagement", "false");
         builder.UseSetting("Widgt:Security:CorsOrigins:0", AllowedOrigin);
@@ -138,9 +154,7 @@ internal sealed class QueueLoggerProvider(System.Collections.Concurrent.Concurre
 {
     public ILogger CreateLogger(string categoryName) => new QueueLogger(logs);
 
-    public void Dispose()
-    {
-    }
+    public void Dispose() { }
 
     private sealed class QueueLogger(System.Collections.Concurrent.ConcurrentQueue<string> logs) : ILogger
     {
@@ -149,7 +163,12 @@ internal sealed class QueueLoggerProvider(System.Collections.Concurrent.Concurre
 
         public bool IsEnabled(LogLevel logLevel) => true;
 
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            logs.Enqueue(formatter(state, exception));
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter
+        ) => logs.Enqueue(formatter(state, exception));
     }
 }

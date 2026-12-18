@@ -149,9 +149,16 @@ docs locally: `dotnet tool restore && dotnet docfx docs/docfx.json --serve`.
 
 ```bash
 dotnet build Widgt.slnx
-dotnet test Widgt.slnx
+dotnet test --solution Widgt.slnx
 dotnet tool restore && dotnet ef migrations add <Name> -p src/Widgt.Data -s src/Widgt.Data   # schema changes
 ```
+
+Every warning is an error, and C# is formatted by [CSharpier](https://csharpier.com). Your first build installs a
+[Husky.Net](https://alirezanet.github.io/Husky.Net/) pre-commit hook that formats the C# and MSBuild files you commit
+(set `HUSKY=0` to build without installing it). To format everything, run `dotnet tool restore && dotnet csharpier format .`;
+CI runs `dotnet csharpier check .`. The commit
+that first formatted everything is listed in `.git-blame-ignore-revs`; to skip it in `git blame`, run
+`git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 
 | Project | |
 | --- | --- |

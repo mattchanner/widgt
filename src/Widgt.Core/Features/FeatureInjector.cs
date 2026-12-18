@@ -25,7 +25,8 @@ public interface IFeatureInjector
 public sealed partial class FeatureInjector(
     IFeatureCatalog catalog,
     IOptions<WidgtOptions> options,
-    ILogger<FeatureInjector> logger) : IFeatureInjector
+    ILogger<FeatureInjector> logger
+) : IFeatureInjector
 {
     /// <summary>Builds the URL used to fetch a file of a feature.</summary>
     public static string FeatureFileUrl(string featurePathPrefix, string featureId, string file) =>
@@ -43,8 +44,12 @@ public sealed partial class FeatureInjector(
         {
             if (!catalog.TryGetFeature(request.Name, out var feature))
             {
-                if (request.Required) report.Errors.Add($"The widget requires the feature \"{request.Name}\", which is not available on this server.");
-                else report.Warnings.Add($"The optional feature \"{request.Name}\" is not available on this server.");
+                if (request.Required)
+                    report.Errors.Add(
+                        $"The widget requires the feature \"{request.Name}\", which is not available on this server."
+                    );
+                else
+                    report.Warnings.Add($"The optional feature \"{request.Name}\" is not available on this server.");
                 continue;
             }
 
@@ -54,7 +59,8 @@ public sealed partial class FeatureInjector(
             }
         }
 
-        if (includes.Count == 0) return report;
+        if (includes.Count == 0)
+            return report;
 
         foreach (var startFile in StartFiles(widget, widgetRoot))
         {
@@ -66,7 +72,9 @@ public sealed partial class FeatureInjector(
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             {
                 LogRewriteFailed(ex, startFile);
-                report.Warnings.Add($"Features could not be added to the start file \"{Path.GetFileName(startFile)}\".");
+                report.Warnings.Add(
+                    $"Features could not be added to the start file \"{Path.GetFileName(startFile)}\"."
+                );
             }
         }
 
@@ -78,10 +86,11 @@ public sealed partial class FeatureInjector(
     {
         var localeRoot = Path.Combine(widgetRoot, Localizr.LocaleFolderName);
         var roots = new List<string> { widgetRoot };
-        if (Directory.Exists(localeRoot)) roots.AddRange(Directory.EnumerateDirectories(localeRoot));
+        if (Directory.Exists(localeRoot))
+            roots.AddRange(Directory.EnumerateDirectories(localeRoot));
 
-        return widget.Contents
-            .Select(c => c.Src)
+        return widget
+            .Contents.Select(c => c.Src)
             .Distinct(StringComparer.Ordinal)
             .SelectMany(src => roots.Select(root => PathGuard.TryResolve(root, src, out var path) ? path : null))
             .Where(path => path is not null && File.Exists(path) && IsHtml(path))
@@ -94,7 +103,10 @@ public sealed partial class FeatureInjector(
 
     private static void Rewrite(string startFile, IReadOnlyList<(FeatureIncludeType Type, string Url)> includes)
     {
-        var document = new HtmlDocument { OptionWriteEmptyNodes = startFile.EndsWith("xhtml", StringComparison.OrdinalIgnoreCase) };
+        var document = new HtmlDocument
+        {
+            OptionWriteEmptyNodes = startFile.EndsWith("xhtml", StringComparison.OrdinalIgnoreCase),
+        };
         document.Load(startFile, detectEncodingFromByteOrderMarks: true);
 
         var head = GetOrCreateHead(document);
@@ -103,9 +115,10 @@ public sealed partial class FeatureInjector(
         HtmlNode? previous = null;
         foreach (var (type, url) in includes)
         {
-            var node = type == FeatureIncludeType.Script
-                ? HtmlNode.CreateNode($"<script src=\"{HtmlEncode(url)}\"></script>")
-                : HtmlNode.CreateNode($"<link rel=\"stylesheet\" href=\"{HtmlEncode(url)}\">");
+            var node =
+                type == FeatureIncludeType.Script
+                    ? HtmlNode.CreateNode($"<script src=\"{HtmlEncode(url)}\"></script>")
+                    : HtmlNode.CreateNode($"<link rel=\"stylesheet\" href=\"{HtmlEncode(url)}\">");
 
             previous = previous is null ? head.PrependChild(node) : head.InsertAfter(node, previous);
         }
@@ -121,11 +134,14 @@ public sealed partial class FeatureInjector(
     {
         var html = document.DocumentNode.Element("html");
         var head = html?.Element("head") ?? document.DocumentNode.Element("head");
-        if (head is not null) return head;
+        if (head is not null)
+            return head;
 
         head = document.CreateElement("head");
-        if (html is not null) html.PrependChild(head);
-        else document.DocumentNode.PrependChild(head);
+        if (html is not null)
+            html.PrependChild(head);
+        else
+            document.DocumentNode.PrependChild(head);
         return head;
     }
 

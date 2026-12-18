@@ -45,7 +45,10 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
     public async Task Deploying_without_an_api_key_is_refused()
     {
         using var client = factory.CreateClient(withApiKey: false);
-        using var response = await client.PostAsync("/api/widgt", WidgtServerFactory.Upload(TestPackages.Simple("http://e/nokey")));
+        using var response = await client.PostAsync(
+            "/api/widgt",
+            WidgtServerFactory.Upload(TestPackages.Simple("http://e/nokey"))
+        );
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
@@ -54,7 +57,10 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
     {
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Add(WidgtProtocol.ApiKeyHeader, "wrong");
-        using var response = await client.PostAsync("/api/widgt", WidgtServerFactory.Upload(TestPackages.Simple("http://e/badkey")));
+        using var response = await client.PostAsync(
+            "/api/widgt",
+            WidgtServerFactory.Upload(TestPackages.Simple("http://e/badkey"))
+        );
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
@@ -133,7 +139,10 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
     public async Task A_file_that_is_not_a_zip_returns_422()
     {
         using var client = factory.CreateClient(withApiKey: true);
-        using var response = await client.PostAsync("/api/widgt", WidgtServerFactory.Upload(new MemoryStream([1, 2, 3, 4])));
+        using var response = await client.PostAsync(
+            "/api/widgt",
+            WidgtServerFactory.Upload(new MemoryStream([1, 2, 3, 4]))
+        );
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
     }
 
@@ -143,8 +152,12 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
         var random = new byte[2 * 1024 * 1024];
         Random.Shared.NextBytes(random);
         var package = TestPackages.CreateBinary(
-            [new("config.xml", System.Text.Encoding.UTF8.GetBytes(TestPackages.Manifest("http://e/big"))), new("blob.bin", random)],
-            CompressionLevel.NoCompression);
+            [
+                new("config.xml", System.Text.Encoding.UTF8.GetBytes(TestPackages.Manifest("http://e/big"))),
+                new("blob.bin", random),
+            ],
+            CompressionLevel.NoCompression
+        );
 
         using var client = factory.CreateClient(withApiKey: true);
         using var response = await client.PostAsync("/api/widgt", WidgtServerFactory.Upload(package));
@@ -196,7 +209,10 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
         Assert.Equal(body.Length, response.Content.Headers.ContentLength);
         Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal(new[] { "nosniff" }, response.Headers.GetValues("X-Content-Type-Options"));
-        Assert.Equal(new[] { WidgtServerFactory.ContentSecurityPolicy }, response.Headers.GetValues("Content-Security-Policy"));
+        Assert.Equal(
+            new[] { WidgtServerFactory.ContentSecurityPolicy },
+            response.Headers.GetValues("Content-Security-Policy")
+        );
         Assert.NotNull(response.Headers.ETag);
     }
 
@@ -217,13 +233,17 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
     [Fact]
     public async Task Uses_proper_content_types_for_images_and_svg()
     {
-        await Deploy(TestPackages.Create(new Dictionary<string, string>
-        {
-            ["config.xml"] = TestPackages.Manifest("http://e/types"),
-            ["index.html"] = TestPackages.Html,
-            ["icon.svg"] = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
-            ["logo.png"] = "not really a png",
-        }));
+        await Deploy(
+            TestPackages.Create(
+                new Dictionary<string, string>
+                {
+                    ["config.xml"] = TestPackages.Manifest("http://e/types"),
+                    ["index.html"] = TestPackages.Html,
+                    ["icon.svg"] = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+                    ["logo.png"] = "not really a png",
+                }
+            )
+        );
 
         using var client = factory.CreateClient();
         using var svg = await client.GetAsync("/widgt/e-types/icon.svg");
@@ -237,7 +257,9 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
     public async Task Redirects_the_widget_root_to_its_start_file()
     {
         await Deploy(TestPackages.Simple("http://e/rooted"));
-        using var client = factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        using var client = factory.CreateClient(
+            new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false }
+        );
 
         using var response = await client.GetAsync("/widgt/e-rooted/");
 
@@ -279,14 +301,16 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
     [Fact]
     public async Task A_language_in_the_url_wins_over_accept_language_and_falls_back_per_file()
     {
-        var package = TestPackages.Create(new Dictionary<string, string>
-        {
-            ["config.xml"] = TestPackages.Manifest("http://e/urllang"),
-            ["index.html"] = "root page",
-            ["app.js"] = "root script",
-            ["locales/fr/index.html"] = "page fr",
-            ["locales/en-gb/index.html"] = "page en-gb",
-        });
+        var package = TestPackages.Create(
+            new Dictionary<string, string>
+            {
+                ["config.xml"] = TestPackages.Manifest("http://e/urllang"),
+                ["index.html"] = "root page",
+                ["app.js"] = "root script",
+                ["locales/fr/index.html"] = "page fr",
+                ["locales/en-gb/index.html"] = "page en-gb",
+            }
+        );
         await Deploy(package);
         using var client = factory.CreateClient();
 
@@ -295,7 +319,9 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
             using var request = new HttpRequestMessage(HttpMethod.Get, $"/widgt/e-urllang/{path}");
             request.Headers.Add("Accept-Language", "en-GB");
             using var response = await client.SendAsync(request);
-            return response.IsSuccessStatusCode ? await response.Content.ReadAsStringAsync() : $"{(int)response.StatusCode}";
+            return response.IsSuccessStatusCode
+                ? await response.Content.ReadAsStringAsync()
+                : $"{(int)response.StatusCode}";
         }
 
         Assert.Equal("page en-gb", await Get("index.html")); // no prefix: the browser's language
@@ -311,7 +337,9 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
     public async Task The_start_page_redirect_keeps_the_language_in_the_url()
     {
         await Deploy(TestPackages.Simple("http://e/langstart"));
-        using var client = factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        using var client = factory.CreateClient(
+            new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false }
+        );
 
         using var response = await client.GetAsync("/widgt/e-langstart/locales/fr/");
 
@@ -355,7 +383,12 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
     [Fact]
     public async Task Serves_feature_files_and_injects_them_into_start_files()
     {
-        var deployed = await Deploy(TestPackages.Simple("http://e/featured", "<feature name=\"test-feature\"><param name=\"greeting\" value=\"hi\"/></feature>"));
+        var deployed = await Deploy(
+            TestPackages.Simple(
+                "http://e/featured",
+                "<feature name=\"test-feature\"><param name=\"greeting\" value=\"hi\"/></feature>"
+            )
+        );
         using var client = factory.CreateClient();
 
         var html = await client.GetStringAsync(deployed.Widget.StartFilePath);
@@ -375,7 +408,9 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
     public async Task Feature_files_cannot_escape_the_feature_or_leak_server_scripts(string file)
     {
         using var client = factory.CreateClient();
-        using var response = await client.GetAsync($"/features?featureId=test-feature&file={Uri.EscapeDataString(file)}");
+        using var response = await client.GetAsync(
+            $"/features?featureId=test-feature&file={Uri.EscapeDataString(file)}"
+        );
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
@@ -384,7 +419,9 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
     {
         var secret = Path.Combine(factory.Root, "secret.txt");
         using var client = factory.CreateClient();
-        using var response = await client.GetAsync($"/features?featureId=test-feature&file={Uri.EscapeDataString(secret)}");
+        using var response = await client.GetAsync(
+            $"/features?featureId=test-feature&file={Uri.EscapeDataString(secret)}"
+        );
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
@@ -399,7 +436,12 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
     [Fact]
     public async Task Server_side_scripts_do_not_run_unless_enabled()
     {
-        await Deploy(TestPackages.Simple("http://e/noscript", "<feature name=\"test-feature\"><param name=\"greeting\" value=\"hi\"/></feature>"));
+        await Deploy(
+            TestPackages.Simple(
+                "http://e/noscript",
+                "<feature name=\"test-feature\"><param name=\"greeting\" value=\"hi\"/></feature>"
+            )
+        );
         using var client = factory.CreateClient();
         using var response = await client.GetAsync("/widgt/e-noscript/api/echo?x=1");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
@@ -426,7 +468,9 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
     [Fact]
     public async Task Hub_clients_are_told_about_deployments()
     {
-        var deployed = new TaskCompletionSource<(string Id, string Slug)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var deployed = new TaskCompletionSource<(string Id, string Slug)>(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
         await using var connection = WidgtClient.CreateHubConnection(
             factory.Server.BaseAddress,
             (id, slug) => deployed.TrySetResult((id, slug)),
@@ -435,7 +479,8 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
             {
                 options.HttpMessageHandlerFactory = _ => factory.Server.CreateHandler();
                 options.Transports = HttpTransportType.LongPolling;
-            });
+            }
+        );
         await connection.StartAsync();
 
         await Deploy(TestPackages.Simple("http://e/notified"));
@@ -478,7 +523,10 @@ public sealed class SmoltServerFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         using var client = Factory.CreateClient(withApiKey: true);
-        var package = TestPackages.Simple("http://e/scripted", "<feature name=\"test-feature\"><param name=\"greeting\" value=\"hi\"/></feature>");
+        var package = TestPackages.Simple(
+            "http://e/scripted",
+            "<feature name=\"test-feature\"><param name=\"greeting\" value=\"hi\"/></feature>"
+        );
         using var deploy = await client.PostAsync("/api/widgt", WidgtServerFactory.Upload(package));
         Assert.Equal(HttpStatusCode.Created, deploy.StatusCode);
     }
@@ -565,13 +613,19 @@ public class SmoltScriptingTests(SmoltServerFixture fixture) : IClassFixture<Smo
     public async Task The_shipped_echo_feature_runs()
     {
         var shipped = Path.Combine(AppContext.BaseDirectory, "features");
-        Assert.SkipUnless(Directory.Exists(Path.Combine(shipped, "echo")), "The server's features are not in the test output.");
+        Assert.SkipUnless(
+            Directory.Exists(Path.Combine(shipped, "echo")),
+            "The server's features are not in the test output."
+        );
 
         using var server = factory.WithWebHostBuilder(b => b.UseSetting("Widgt:FeatureDirectory", shipped));
         using (var admin = server.CreateClient())
         {
             admin.DefaultRequestHeaders.Add(WidgtProtocol.ApiKeyHeader, WidgtServerFactory.ApiKey);
-            var package = TestPackages.Simple("http://e/echo", "<feature name=\"echo\"><param name=\"b\" value=\"2\"/><param name=\"a\" value=\"1\"/></feature>");
+            var package = TestPackages.Simple(
+                "http://e/echo",
+                "<feature name=\"echo\"><param name=\"b\" value=\"2\"/><param name=\"a\" value=\"1\"/></feature>"
+            );
             using var deploy = await admin.PostAsync("/api/widgt", WidgtServerFactory.Upload(package));
             Assert.Equal(HttpStatusCode.Created, deploy.StatusCode);
         }
@@ -587,13 +641,21 @@ public class SmoltScriptingTests(SmoltServerFixture fixture) : IClassFixture<Smo
     [Fact]
     public void Every_shipped_feature_script_compiles_cleanly()
     {
-        var scripts = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "features"), "*.smolt", SearchOption.AllDirectories);
+        var scripts = Directory.GetFiles(
+            Path.Combine(AppContext.BaseDirectory, "features"),
+            "*.smolt",
+            SearchOption.AllDirectories
+        );
         Assert.NotEmpty(scripts);
 
         foreach (var script in scripts)
         {
             var compiled = Smolt.SmoltLang.Compile(File.ReadAllText(script), script);
-            Expect.Equal(string.Empty, string.Join("; ", compiled.Diagnostics.Select(d => $"{d.Line}:{d.Column} {d.Message}")), Path.GetFileName(script));
+            Expect.Equal(
+                string.Empty,
+                string.Join("; ", compiled.Diagnostics.Select(d => $"{d.Line}:{d.Column} {d.Message}")),
+                Path.GetFileName(script)
+            );
         }
     }
 
@@ -601,7 +663,9 @@ public class SmoltScriptingTests(SmoltServerFixture fixture) : IClassFixture<Smo
     public async Task The_proverbs_sample_widget_gets_proverbs_from_its_feature()
     {
         var package = Path.Combine(RepositoryRoot(), "samples", "widgets", "proverbs.wgt");
-        using var server = factory.WithWebHostBuilder(b => b.UseSetting("Widgt:FeatureDirectory", Path.Combine(AppContext.BaseDirectory, "features")));
+        using var server = factory.WithWebHostBuilder(b =>
+            b.UseSetting("Widgt:FeatureDirectory", Path.Combine(AppContext.BaseDirectory, "features"))
+        );
         using (var admin = server.CreateClient())
         {
             admin.DefaultRequestHeaders.Add(WidgtProtocol.ApiKeyHeader, WidgtServerFactory.ApiKey);
@@ -622,7 +686,9 @@ public class SmoltScriptingTests(SmoltServerFixture fixture) : IClassFixture<Smo
         // ?not= never returns the same proverb twice in a row.
         for (var i = 0; i < 20; i++)
         {
-            using var next = await client.GetFromJsonAsync<JsonDocument>($"/widgt/example-org-widgt-proverbs/api/proverb?not={index}");
+            using var next = await client.GetFromJsonAsync<JsonDocument>(
+                $"/widgt/example-org-widgt-proverbs/api/proverb?not={index}"
+            );
             Assert.NotEqual(index, next!.RootElement.GetProperty("index").GetInt32());
         }
     }
@@ -640,7 +706,8 @@ public class SmoltScriptingTests(SmoltServerFixture fixture) : IClassFixture<Smo
             foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
             {
                 var entryName = Path.GetRelativePath(source, file).Replace('\\', '/');
-                if (entryName == "build.json") continue;
+                if (entryName == "build.json")
+                    continue;
 
                 var entry = package.GetEntry(entryName);
                 Assert.True(entry is not null, $"{name}.wgt has no {entryName}");
@@ -648,16 +715,24 @@ public class SmoltScriptingTests(SmoltServerFixture fixture) : IClassFixture<Smo
                 using var stream = entry.Open();
                 using var copy = new MemoryStream();
                 stream.CopyTo(copy);
-                Assert.True(copy.ToArray().AsSpan().SequenceEqual(File.ReadAllBytes(file)), $"{name}.wgt has an old {entryName}");
+                Assert.True(
+                    copy.ToArray().AsSpan().SequenceEqual(File.ReadAllBytes(file)),
+                    $"{name}.wgt has an old {entryName}"
+                );
             }
         }
     }
 
     internal static string RepositoryRoot()
     {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        for (
+            var directory = new DirectoryInfo(AppContext.BaseDirectory);
+            directory is not null;
+            directory = directory.Parent
+        )
         {
-            if (File.Exists(Path.Combine(directory.FullName, "Widgt.slnx"))) return directory.FullName;
+            if (File.Exists(Path.Combine(directory.FullName, "Widgt.slnx")))
+                return directory.FullName;
         }
 
         throw new InvalidOperationException("Could not find the repository root.");

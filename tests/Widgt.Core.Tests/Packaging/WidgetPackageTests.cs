@@ -33,25 +33,35 @@ public class WidgetPackageTests : IDisposable
     [InlineData("sub/../../evil.txt")]
     public async Task Extract_rejects_entries_that_escape_the_target(string entryName)
     {
-        var file = await Save(TestPackages.Create(new Dictionary<string, string>
-        {
-            ["config.xml"] = TestPackages.Manifest("http://e/w"),
-            [entryName] = "pwned",
-        }));
+        var file = await Save(
+            TestPackages.Create(
+                new Dictionary<string, string>
+                {
+                    ["config.xml"] = TestPackages.Manifest("http://e/w"),
+                    [entryName] = "pwned",
+                }
+            )
+        );
 
-        await Assert.ThrowsAnyAsync<WidgetPackageException>(() => WidgetPackage.ExtractAsync(file, target, new PackageLimits(), CancellationToken.None));
+        await Assert.ThrowsAnyAsync<WidgetPackageException>(() =>
+            WidgetPackage.ExtractAsync(file, target, new PackageLimits(), CancellationToken.None)
+        );
         Assert.False(File.Exists(Path.Combine(root, "evil.txt")));
     }
 
     [Fact]
     public async Task Extract_unpacks_sub_directories()
     {
-        var file = await Save(TestPackages.Create(new Dictionary<string, string>
-        {
-            ["config.xml"] = TestPackages.Manifest("http://e/w"),
-            ["scripts/"] = "",
-            ["scripts/app.js"] = "js",
-        }));
+        var file = await Save(
+            TestPackages.Create(
+                new Dictionary<string, string>
+                {
+                    ["config.xml"] = TestPackages.Manifest("http://e/w"),
+                    ["scripts/"] = "",
+                    ["scripts/app.js"] = "js",
+                }
+            )
+        );
 
         await WidgetPackage.ExtractAsync(file, target, new PackageLimits(), CancellationToken.None);
 
@@ -64,17 +74,28 @@ public class WidgetPackageTests : IDisposable
         var entries = Enumerable.Range(0, 11).ToDictionary(i => $"f{i}.txt", _ => "x");
         var file = await Save(TestPackages.Create(entries));
 
-        await Assert.ThrowsAnyAsync<PackageTooLargeException>(() => WidgetPackage.ExtractAsync(file, target, new PackageLimits { MaxEntries = 10 }, CancellationToken.None));
+        await Assert.ThrowsAnyAsync<PackageTooLargeException>(() =>
+            WidgetPackage.ExtractAsync(file, target, new PackageLimits { MaxEntries = 10 }, CancellationToken.None)
+        );
     }
 
     [Fact]
     public async Task Extract_enforces_the_uncompressed_size_limit()
     {
         // A tiny archive that inflates to 2 MiB: a miniature zip bomb.
-        var file = await Save(TestPackages.CreateBinary([new("bomb.bin", new byte[2 * 1024 * 1024])], CompressionLevel.SmallestSize));
+        var file = await Save(
+            TestPackages.CreateBinary([new("bomb.bin", new byte[2 * 1024 * 1024])], CompressionLevel.SmallestSize)
+        );
         Assert.True(new FileInfo(file).Length < 64 * 1024);
 
-        await Assert.ThrowsAnyAsync<PackageTooLargeException>(() => WidgetPackage.ExtractAsync(file, target, new PackageLimits { MaxUncompressedBytes = 1024 * 1024 }, CancellationToken.None));
+        await Assert.ThrowsAnyAsync<PackageTooLargeException>(() =>
+            WidgetPackage.ExtractAsync(
+                file,
+                target,
+                new PackageLimits { MaxUncompressedBytes = 1024 * 1024 },
+                CancellationToken.None
+            )
+        );
     }
 
     [Fact]
@@ -93,14 +114,23 @@ public class WidgetPackageTests : IDisposable
         stream.Position = 0;
         var file = await Save(stream);
 
-        await Assert.ThrowsAnyAsync<WidgetPackageException>(() => WidgetPackage.ExtractAsync(file, target, new PackageLimits(), CancellationToken.None));
+        await Assert.ThrowsAnyAsync<WidgetPackageException>(() =>
+            WidgetPackage.ExtractAsync(file, target, new PackageLimits(), CancellationToken.None)
+        );
     }
 
     [Fact]
     public async Task Buffer_enforces_the_package_size_limit()
     {
         using var big = new MemoryStream(new byte[2048]);
-        await Assert.ThrowsAnyAsync<PackageTooLargeException>(() => WidgetPackage.BufferAsync(big, Path.Combine(root, "big.wgt"), new PackageLimits { MaxPackageBytes = 1024 }, CancellationToken.None));
+        await Assert.ThrowsAnyAsync<PackageTooLargeException>(() =>
+            WidgetPackage.BufferAsync(
+                big,
+                Path.Combine(root, "big.wgt"),
+                new PackageLimits { MaxPackageBytes = 1024 },
+                CancellationToken.None
+            )
+        );
     }
 
     [Fact]
@@ -122,7 +152,9 @@ public class WidgetPackageTests : IDisposable
     [Fact]
     public async Task ReadManifest_finds_config_xml_in_any_case()
     {
-        var file = await Save(TestPackages.Create(new Dictionary<string, string> { ["CONFIG.XML"] = TestPackages.Manifest("http://e/w") }));
+        var file = await Save(
+            TestPackages.Create(new Dictionary<string, string> { ["CONFIG.XML"] = TestPackages.Manifest("http://e/w") })
+        );
         Assert.Equal("http://e/w", WidgetPackage.ReadManifest(file, new PackageLimits()).WidgetId);
     }
 }
