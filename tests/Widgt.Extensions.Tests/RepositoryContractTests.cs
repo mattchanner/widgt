@@ -49,7 +49,7 @@ public sealed class PostgreSqlRepositoryTests(PostgreSqlFixture postgres)
 {
     protected override Task<IWidgetRepository> CreateAsync()
     {
-        Assert.SkipUnless(Docker.Available, Docker.Missing);
+        Docker.Require();
         var database = "w" + Guid.NewGuid().ToString("n");
         var connectionString = new Npgsql.NpgsqlConnectionStringBuilder(postgres.ConnectionString)
         {

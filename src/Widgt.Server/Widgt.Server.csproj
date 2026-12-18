@@ -7,6 +7,9 @@
   <ItemGroup>
     <ProjectReference Include="..\Widgt.AspNetCore\Widgt.AspNetCore.csproj" />
     <ProjectReference Include="..\Widgt.Data\Widgt.Data.csproj" />
+    <ProjectReference Include="..\Widgt.Data.PostgreSql\Widgt.Data.PostgreSql.csproj" />
+    <ProjectReference Include="..\Widgt.Redis\Widgt.Redis.csproj" />
+    <ProjectReference Include="..\Widgt.Storage.AzureBlobs\Widgt.Storage.AzureBlobs.csproj" />
     <ProjectReference Include="..\Widgt.Scripting.Smolt\Widgt.Scripting.Smolt.csproj" />
   </ItemGroup>
   <ItemGroup>

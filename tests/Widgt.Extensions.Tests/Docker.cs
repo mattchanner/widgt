@@ -32,4 +32,23 @@ internal static class Docker
     public static bool Available => available.Value;
 
     public const string Missing = "Docker with Linux containers is not available.";
+
+    /// <summary>
+    /// Skips the test when Docker can't run Linux containers, or fails it when <c>WIDGT_REQUIRE_DOCKER</c> is
+    /// <c>true</c>, so CI on Linux can't quietly skip these tests.
+    /// </summary>
+    public static void Require()
+    {
+        if (Available)
+            return;
+        if (
+            string.Equals(
+                Environment.GetEnvironmentVariable("WIDGT_REQUIRE_DOCKER"),
+                "true",
+                StringComparison.OrdinalIgnoreCase
+            )
+        )
+            Assert.Fail(Missing + " WIDGT_REQUIRE_DOCKER is set, so this fails instead of skipping.");
+        Assert.Skip(Missing);
+    }
 }
