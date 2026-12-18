@@ -21,7 +21,7 @@ public sealed class AzureBlobsRegistrationTests(AzuriteFixture azurite) : IClass
     [Fact]
     public async Task AddWidgtAzureBlobs_replaces_the_local_archive()
     {
-        Assert.SkipUnless(Docker.Available, Docker.Missing);
+        Docker.Require();
         var container = "r" + Guid.NewGuid().ToString("n");
         var services = new ServiceCollection();
         services.TryAddSingleton<IWidgetArchive, NullWidgetArchive>();

@@ -23,7 +23,7 @@ public sealed class RedisRegistrationTests(RedisFixture redis) : IClassFixture<R
     [Fact]
     public async Task AddWidgtRedis_replaces_the_change_bus_and_the_signalr_backplane()
     {
-        Assert.SkipUnless(Docker.Available, Docker.Missing);
+        Docker.Require();
         var prefix = "r" + Guid.NewGuid().ToString("n");
         var services = new ServiceCollection();
         services.AddLogging();

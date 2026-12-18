@@ -46,6 +46,9 @@ jobs:
           ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
 
       - name: Test
+        env:
+          # Linux runners have Docker, so the extension tests against Azurite, Redis and PostgreSQL must run there.
+          WIDGT_REQUIRE_DOCKER: ${{ runner.os == 'Linux' && 'true' || 'false' }}
         run: dotnet test --solution Widgt.slnx --no-build --configuration Release --coverage --coverage-output-format cobertura --results-directory TestResults
 
       - name: Upload test results

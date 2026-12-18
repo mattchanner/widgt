@@ -38,7 +38,7 @@ public sealed class AzureBlobArchiveTests(AzuriteFixture azurite) : IClassFixtur
 {
     private AzureBlobWidgetArchive NewArchive()
     {
-        Assert.SkipUnless(Docker.Available, Docker.Missing);
+        Docker.Require();
         // A container per test, so tests don't see each other's blobs.
         var container = new BlobServiceClient(azurite.ConnectionString).GetBlobContainerClient(
             "t" + Guid.NewGuid().ToString("n")

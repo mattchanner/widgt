@@ -39,7 +39,7 @@ public sealed class RedisChangeBusTests(RedisFixture redis) : IClassFixture<Redi
     // Each "instance" has its own connection, as separate server processes would.
     private async Task<RedisWidgetChangeBus> InstanceAsync()
     {
-        Assert.SkipUnless(Docker.Available, Docker.Missing);
+        Docker.Require();
         var connection = await ConnectionMultiplexer.ConnectAsync(redis.Configuration);
         connections.Add(connection);
         return new RedisWidgetChangeBus(connection, prefix);
