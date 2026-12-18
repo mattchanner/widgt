@@ -122,12 +122,16 @@
         }
     }
 
-    dropZone.addEventListener("dragover", (event) => {
+    // Packages can be dropped anywhere on the page; the zone just shows where. Dropping must never make the browser open
+    // the file instead, which would leave the page.
+    document.addEventListener("dragover", (event) => {
         event.preventDefault();
         dropZone.classList.add("over");
     });
-    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("over"));
-    dropZone.addEventListener("drop", (event) => {
+    document.addEventListener("dragleave", (event) => {
+        if (!event.relatedTarget) dropZone.classList.remove("over");
+    });
+    document.addEventListener("drop", (event) => {
         event.preventDefault();
         dropZone.classList.remove("over");
         // A dropped folder has no .wgt name, so it is listed and skipped like any other file that isn't a package.
@@ -146,51 +150,82 @@
         deployAll(files);
     });
 
-    function render(widgets) {
-        list.replaceChildren();
+    function fill(card, widget) {
+        card.querySelector(".name").textContent = nameOf(widget);
+        card.querySelector(".meta").textContent = [widget.version && `Version ${widget.version}`, widget.id].filter(Boolean).join(", ");
+        card.querySelector(".description").textContent = widget.description || "";
+        const icon = card.querySelector(".icon");
+        if (icon) {
+            if (widget.iconPath) icon.src = widget.iconPath; else icon.removeAttribute("src");
+            icon.hidden = !widget.iconPath;
+        }
+        const frame = card.querySelector(".frame");
+        frame.title = nameOf(widget);
+        frame.style.width = widget.width ? `${widget.width}px` : "";
+        frame.style.height = widget.height ? `${widget.height}px` : "";
+        card.querySelector(".open").href = widget.startFilePath || "#";
+    }
+
+    function createCard(widget) {
+        const card = template.content.firstElementChild.cloneNode(true);
+        card.dataset.slug = widget.slug;
+        // Handlers look the widget up when used, so they stay right as the card is updated.
+        const current = () => known.get(card.dataset.slug) || widget;
+        card.querySelector(".remove").addEventListener("click", () => remove(current()));
+        const versions = card.querySelector(".versions");
+        versions.addEventListener("toggle", () => { if (versions.open) loadVersions(current(), card); });
+        fill(card, widget);
+        if (widget.startFilePath) card.querySelector(".frame").src = widget.startFilePath;
+        return card;
+    }
+
+    // Updates the list in place: cards for unchanged widgets keep their open versions, focus and running widget. Only
+    // the widget named by changedSlug, if any, is reloaded.
+    function render(widgets, changedSlug) {
+        const cards = new Map(Array.from(list.querySelectorAll(".card")).map((c) => [c.dataset.slug, c]));
+        list.querySelector(".empty")?.remove();
+        let previous = null;
+        for (const widget of widgets) {
+            let card = cards.get(widget.slug);
+            if (card) {
+                cards.delete(widget.slug);
+                fill(card, widget);
+                if (widget.slug === changedSlug) {
+                    const frame = card.querySelector(".frame");
+                    if (widget.startFilePath) frame.src = widget.startFilePath;
+                    const versions = card.querySelector(".versions");
+                    if (versions.open) loadVersions(widget, card);
+                }
+            } else {
+                card = createCard(widget);
+            }
+            const next = previous ? previous.nextElementSibling : list.firstElementChild;
+            if (next !== card) list.insertBefore(card, next);
+            previous = card;
+        }
+        for (const gone of cards.values()) gone.remove();
+
         if (widgets.length === 0) {
             const empty = document.createElement("p");
             empty.className = "empty";
-            empty.textContent = "No widgets deployed yet. Drop a .wgt package above to deploy one.";
+            empty.textContent = "No widgets deployed yet. Drop a .wgt package on this page to deploy one.";
             list.append(empty);
-            return;
-        }
-
-        for (const widget of widgets) {
-            const card = template.content.firstElementChild.cloneNode(true);
-            card.dataset.slug = widget.slug;
-            card.querySelector(".name").textContent = nameOf(widget);
-            card.querySelector(".meta").textContent = [widget.version && `Version ${widget.version}`, widget.id].filter(Boolean).join(", ");
-            card.querySelector(".description").textContent = widget.description || "";
-
-            const icon = card.querySelector(".icon");
-            if (widget.iconPath) icon.src = widget.iconPath; else icon.remove();
-
-            const frame = card.querySelector(".frame");
-            frame.title = nameOf(widget);
-            if (widget.startFilePath) frame.src = widget.startFilePath;
-            if (widget.width) frame.style.width = `${widget.width}px`;
-            if (widget.height) frame.style.height = `${widget.height}px`;
-
-            card.querySelector(".open").href = widget.startFilePath || "#";
-            card.querySelector(".remove").addEventListener("click", () => remove(widget));
-            const versions = card.querySelector(".versions");
-            versions.addEventListener("toggle", () => { if (versions.open) loadVersions(widget, card); });
-            list.append(card);
         }
     }
 
-    async function refresh() {
+    async function refresh(changedSlug) {
         const response = await fetch(api, { headers: { "Accept": "application/json" } });
         if (!response.ok) return;
         const widgets = await response.json();
         known = new Map(widgets.map((w) => [w.slug, w]));
-        render(widgets);
+        render(widgets, changedSlug);
     }
 
     async function loadVersions(widget, card) {
         const target = card.querySelector(".version-list");
+        const hadFocus = target.contains(document.activeElement);
         target.replaceChildren();
+        if (hadFocus) card.querySelector(".versions summary").focus();
         const response = await fetch(`${api}/${encodeURIComponent(widget.slug)}/versions`, { headers: { "Accept": "application/json" } });
         if (!response.ok) {
             const item = document.createElement("li");
@@ -249,7 +284,7 @@
     }
 
     async function onDeployed(widgetId, slug) {
-        await refresh();
+        await refresh(slug);
         const widget = known.get(slug) || { id: widgetId };
         addFeed(`${rollingBack.delete(slug) ? "Rolled back" : "Deployed"} ${nameOf(widget)}`);
     }
