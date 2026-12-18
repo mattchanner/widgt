@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets"
+        id="{{id}}"
+        version="0.1.0"
+        width="300"
+        height="200">
+  <name>{{name}}</name>
+  <description>A new widget.</description>
+  <icon src="icon.svg"/>
+  <content src="index.html"/>
+</widget>
