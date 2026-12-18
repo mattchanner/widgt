@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using Smolt;
 using Smolt.Runtime;
 using Widgt.AspNetCore.Scripting;
+using Widgt.Core;
 
 namespace Widgt.Scripting.Smolt;
 
@@ -110,12 +111,21 @@ public sealed partial class SmoltFeatureHandler(
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(invocation);
 
+        var outcome = await WidgtTelemetry.TrackScriptAsync(invocation.Feature.Id, invocation.Widget.Slug, () =>
+            RunAsync(context, invocation)
+        );
+        return outcome != WidgtTelemetry.ScriptOutcome.NotHandled;
+    }
+
+    /// <summary>Runs the script, returning one of <see cref="WidgtTelemetry.ScriptOutcome"/>.</summary>
+    private async Task<string> RunAsync(HttpContext context, ServerFeatureInvocation invocation)
+    {
         var limits = options.Value;
         var request = await ReadRequestAsync(context, invocation.Path, limits.MaxRequestBodyBytes);
         if (request is null)
         {
             context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
-            return true;
+            return WidgtTelemetry.ScriptOutcome.Error;
         }
 
         var name = Path.GetFileName(invocation.ScriptPath);
@@ -124,7 +134,7 @@ public sealed partial class SmoltFeatureHandler(
         {
             LogDiagnostics(name, script.Diagnostics);
             context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-            return true;
+            return WidgtTelemetry.ScriptOutcome.Error;
         }
 
         var response = new ScriptResponse(limits.MaxResponseChars);
@@ -138,13 +148,13 @@ public sealed partial class SmoltFeatureHandler(
             {
                 LogDiagnostics(name, smolt.Diagnostics);
                 context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-                return true;
+                return WidgtTelemetry.ScriptOutcome.Error;
             }
 
             if (!smolt.HasGlobal("invoke"))
             {
                 LogNoInvoke(name);
-                return false;
+                return WidgtTelemetry.ScriptOutcome.NotHandled;
             }
 
             var parameters = new Dictionary<string, string>(invocation.Parameters, StringComparer.Ordinal);
@@ -155,18 +165,18 @@ public sealed partial class SmoltFeatureHandler(
         {
             LogDiagnostics(name, ex.Diagnostics);
             context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-            return true;
+            return WidgtTelemetry.ScriptOutcome.Error;
         }
 
         if (!handled)
-            return false;
+            return WidgtTelemetry.ScriptOutcome.NotHandled;
 
         context.Response.StatusCode = response.StatusCode;
         context.Response.ContentType = response.ContentType;
         foreach (var (header, value) in response.Headers)
             context.Response.Headers[header] = value;
         await context.Response.WriteAsync(response.Body, context.RequestAborted);
-        return true;
+        return WidgtTelemetry.ScriptOutcome.Handled;
     }
 
     private SmoltLang CreateSandbox(string name, SmoltFeatureOptions limits)

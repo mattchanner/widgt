@@ -9,5 +9,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Widgt.Core.Tests" />
+    <InternalsVisibleTo Include="Widgt.AspNetCore" />
+    <InternalsVisibleTo Include="Widgt.Scripting.Smolt" />
   </ItemGroup>
 </Project>

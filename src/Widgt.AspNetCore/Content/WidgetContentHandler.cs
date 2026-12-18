@@ -29,6 +29,13 @@ internal sealed partial class WidgetContentHandler(
         if (!registry.TryGet(slug, out var widget))
             return TypedResults.NotFound();
 
+        // Only deployed widgets are counted, so the slug tag can't be made to grow by requesting made up names.
+        context.Response.OnCompleted(() =>
+        {
+            WidgtTelemetry.RecordWidgetRequest(widget.Slug, context.Response.StatusCode);
+            return Task.CompletedTask;
+        });
+
         path ??= string.Empty;
 
         // "locales/{lang}/..." chooses the language in the URL, ahead of Accept-Language. Relative URLs inside the page
