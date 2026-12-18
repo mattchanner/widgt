@@ -20,6 +20,9 @@ dotnet run samples/widgets/pack.cs            # every widget
 dotnet run samples/widgets/pack.cs life       # just one
 ```
 
+[`widgt pack`](../../docs/guide/cli.md#pack-a-widget) packs a single folder the same way, and `widgt watch` redeploys
+one on every save while you work on it.
+
 Packing is reproducible: the same sources always give the same `.wgt`. A test fails if a committed package is older
 than its sources.
 

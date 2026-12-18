@@ -1,4 +1,5 @@
 #:property PublishAot=false
+#:project ../../src/Widgt.Core/Widgt.Core.csproj
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2014-2026 Matt Channer
 //
@@ -7,11 +8,11 @@
 // A folder is a widget as it will be deployed (config.xml at its root). A folder with a build.json is built from
 // another repository first: the repository is cloned at a pinned commit, its commands are run, and the folder's own
 // files (config.xml, icons...) are laid over the build output. Entries are sorted and timestamped alike, so packing
-// the same sources gives the same package.
+// the same sources gives the same package (see WidgetPackageWriter in Widgt.Core).
 using System.Diagnostics;
-using System.IO.Compression;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Widgt.Core.Packaging;
 
 var here = Here();
 var sources = Path.Combine(here, "src");
@@ -48,7 +49,8 @@ foreach (var name in names)
         Copy(folder, staging, skip: "build.json");
 
         var package = Path.Combine(here, name + ".wgt");
-        Zip(staging, package);
+        await using (var output = File.Create(package))
+            await WidgetPackageWriter.WriteAsync(staging, output);
         Console.WriteLine($"{name}: {package} ({new FileInfo(package).Length / 1024:N0} KiB)");
     }
     finally
@@ -110,26 +112,6 @@ static void Copy(string from, string to, string? skip = null)
         var target = Path.Combine(to, relative);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         File.Copy(file, target, overwrite: true);
-    }
-}
-
-static void Zip(string folder, string package)
-{
-    var stamp = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-    var files = Directory
-        .EnumerateFiles(folder, "*", SearchOption.AllDirectories)
-        .Select(f => (Path: f, Entry: Path.GetRelativePath(folder, f).Replace('\\', '/')))
-        .OrderBy(f => f.Entry, StringComparer.Ordinal);
-
-    File.Delete(package);
-    using var zip = ZipFile.Open(package, ZipArchiveMode.Create);
-    foreach (var (path, entryName) in files)
-    {
-        var entry = zip.CreateEntry(entryName, CompressionLevel.SmallestSize);
-        entry.LastWriteTime = stamp;
-        using var target = entry.Open();
-        using var source = File.OpenRead(path);
-        source.CopyTo(target);
     }
 }
 

@@ -55,6 +55,18 @@ jobs:
           name: test-results-${{ matrix.os }}
           path: TestResults
 
+      # Publishing to nuget.org is left to the owner; the package is here to try.
+      - name: Pack the widgt tool
+        if: runner.os == 'Linux'
+        run: dotnet pack src/Widgt.Cli --no-build --configuration Release --output nupkg
+
+      - name: Upload the widgt tool
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: widgt-cli
+          path: nupkg/*.nupkg
+
   docker:
     runs-on: ubuntu-latest
     needs: build
