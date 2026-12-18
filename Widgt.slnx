@@ -13,6 +13,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Widgt.Core.Tests/Widgt.Core.Tests.csproj" />
+    <Project Path="tests/Widgt.Browser.Tests/Widgt.Browser.Tests.csproj" />
     <Project Path="tests/Widgt.Server.Tests/Widgt.Server.Tests.csproj" />
   </Folder>
 </Solution>

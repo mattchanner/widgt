@@ -76,9 +76,7 @@ public class PubSubTests(ServerFixture fixture) : IClassFixture<ServerFixture>
         using var admin = server.CreateClient();
         admin.DefaultRequestHeaders.Add(WidgtProtocol.ApiKeyHeader, WidgtServerFactory.ApiKey);
 
-        await using var stream = File.OpenRead(
-            Path.Combine(SmoltScriptingTests.RepositoryRoot(), "samples", "widgets", name + ".wgt")
-        );
+        await using var stream = File.OpenRead(Repository.Sample(name));
         using var deploy = await admin.PostAsync("/api/widgt", WidgtServerFactory.Upload(stream));
         Expect.Equal(HttpStatusCode.Created, deploy.StatusCode, await deploy.Content.ReadAsStringAsync());
     }
