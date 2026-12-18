@@ -8,8 +8,7 @@ using Widgt.Tests;
 
 namespace Widgt.Core.Tests.Features;
 
-[TestFixture]
-public class FolderFeatureCatalogTests
+public class FolderFeatureCatalogTests : IDisposable
 {
     private sealed class ManualClock : TimeProvider
     {
@@ -22,16 +21,14 @@ public class FolderFeatureCatalogTests
     private ManualClock clock = null!;
     private FolderFeatureCatalog catalog = null!;
 
-    [SetUp]
-    public void SetUp()
+    public FolderFeatureCatalogTests()
     {
         root = TestPackages.TempDirectory();
         clock = new ManualClock();
         catalog = new FolderFeatureCatalog(Options.Create(new WidgtOptions { FeatureDirectory = root }), NullLogger<FolderFeatureCatalog>.Instance, clock);
     }
 
-    [TearDown]
-    public void TearDown() => TestPackages.DeleteDirectory(root);
+    public void Dispose() => TestPackages.DeleteDirectory(root);
 
     private string Write(string folder, string xml)
     {
@@ -42,7 +39,7 @@ public class FolderFeatureCatalogTests
         return path;
     }
 
-    [Test]
+    [Fact]
     public void Loads_includes_in_document_order()
     {
         Write("ch", """
@@ -56,41 +53,36 @@ public class FolderFeatureCatalogTests
             </feature>
             """);
 
-        Assert.That(catalog.TryGetFeature("CHARTS", out var feature), Is.True);
-        Assert.That(feature.Includes, Is.EqualTo(new[]
-        {
-            new FeatureInclude(FeatureIncludeType.Script, "a.js"),
-            new FeatureInclude(FeatureIncludeType.Stylesheet, "b.css"),
-            new FeatureInclude(FeatureIncludeType.Middleware, "c.smolt", "api"),
-        }));
+        Assert.True(catalog.TryGetFeature("CHARTS", out var feature));
+        Assert.Equal(new[] { new FeatureInclude(FeatureIncludeType.Script, "a.js"), new FeatureInclude(FeatureIncludeType.Stylesheet, "b.css"), new FeatureInclude(FeatureIncludeType.Middleware, "c.smolt", "api"), }, feature.Includes);
     }
 
-    [Test]
+    [Fact]
     public void Picks_up_a_feature_added_after_start_up()
     {
         Write("one", "<feature><name>one</name></feature>");
-        Assert.That(catalog.TryGetFeature("two", out _), Is.False);
+        Assert.False(catalog.TryGetFeature("two", out _));
 
         Write("two", "<feature><name>two</name></feature>");
         clock.Now += TimeSpan.FromSeconds(5);
 
-        Assert.That(catalog.TryGetFeature("two", out _), Is.True);
+        Assert.True(catalog.TryGetFeature("two", out _));
     }
 
-    [Test]
+    [Fact]
     public void Reloads_a_changed_feature()
     {
         var path = Write("one", "<feature><name>one</name><script src=\"old.js\"/></feature>");
-        Assert.That(catalog.TryGetFeature("one", out _), Is.True);
+        Assert.True(catalog.TryGetFeature("one", out _));
 
         File.WriteAllText(path, "<feature><name>one</name><script src=\"new.js\"/></feature>");
         File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
 
-        Assert.That(catalog.TryGetFeature("one", out var feature), Is.True);
-        Assert.That(feature.Includes.Single().Src, Is.EqualTo("new.js"));
+        Assert.True(catalog.TryGetFeature("one", out var feature));
+        Assert.Equal("new.js", feature.Includes.Single().Src);
     }
 
-    [Test]
+    [Fact]
     public void Skips_malformed_manifests()
     {
         Write("bad", "<feature><name>bad");
@@ -98,13 +90,13 @@ public class FolderFeatureCatalogTests
         Write("dtd", "<!DOCTYPE feature [<!ENTITY x \"y\">]><feature><name>&x;</name></feature>");
         Write("good", "<feature><name>good</name></feature>");
 
-        Assert.That(catalog.GetAll().Select(f => f.Id), Is.EqualTo(new[] { "good" }));
+        Assert.Equal(new[] { "good" }, catalog.GetAll().Select(f => f.Id));
     }
 
-    [Test]
+    [Fact]
     public void Has_no_features_when_the_directory_is_missing()
     {
         TestPackages.DeleteDirectory(root);
-        Assert.That(catalog.GetAll(), Is.Empty);
+        Assert.Empty(catalog.GetAll());
     }
 }
