@@ -1,0 +1,18 @@
+<Project>
+  <!--
+    Installs the git hooks in .husky (CSharpier on commit) on a developer's first build, once per clone.
+    Skipped when HUSKY is 0 (CI, Docker) or when there is no git checkout.
+  -->
+  <Target
+    Name="InstallHusky"
+    BeforeTargets="Restore;CollectPackageReferences"
+    Condition="'$(HUSKY)' != '0' and '$(MSBuildProjectName)' == 'Widgt.Core' and Exists('$(MSBuildThisFileDirectory).git') and !Exists('$(MSBuildThisFileDirectory).husky/_/husky.sh')"
+  >
+    <Exec Command="dotnet tool restore" WorkingDirectory="$(MSBuildThisFileDirectory)" StandardOutputImportance="Low" />
+    <Exec
+      Command="dotnet husky install"
+      WorkingDirectory="$(MSBuildThisFileDirectory)"
+      StandardOutputImportance="Low"
+    />
+  </Target>
+</Project>
