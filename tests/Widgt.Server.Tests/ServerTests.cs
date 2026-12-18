@@ -188,7 +188,7 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
         Assert.Equal("1.0", restored.Version);
 
         using var client = factory.CreateClient();
-        Assert.Equal("one", await client.GetStringAsync("/widgt/e-versioned/index.html"));
+        Assert.Equal("one", TestPackages.WithoutRuntime(await client.GetStringAsync("/widgt/e-versioned/index.html")));
     }
 
     // ---- Serving widget files -----------------------------------------------------------------
@@ -196,10 +196,17 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
     [Fact]
     public async Task Serves_widget_files_exactly_with_hardening_headers()
     {
-        await Deploy(TestPackages.Simple("http://e/served", body: "<p>exact</p>"));
+        // Not the start page: Widgt adds the widget object to start pages, and serves every other file untouched.
+        await Deploy(
+            TestPackages.Create([
+                new("config.xml", TestPackages.Manifest("http://e/served")),
+                new("index.html", TestPackages.Html),
+                new("other.html", "<p>exact</p>"),
+            ])
+        );
         using var client = factory.CreateClient();
 
-        using var response = await client.GetAsync("/widgt/e-served/index.html");
+        using var response = await client.GetAsync("/widgt/e-served/other.html");
         var body = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -290,7 +297,7 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
             request.Headers.Add("Accept-Language", acceptLanguage);
             using var response = await client.SendAsync(request);
             Assert.Contains("Accept-Language", response.Headers.Vary);
-            return await response.Content.ReadAsStringAsync();
+            return TestPackages.WithoutRuntime(await response.Content.ReadAsStringAsync());
         }
 
         Assert.Equal(Read("locales/en-gb/index.html"), await Get("en-GB,en;q=0.8"));
@@ -320,7 +327,7 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
             request.Headers.Add("Accept-Language", "en-GB");
             using var response = await client.SendAsync(request);
             return response.IsSuccessStatusCode
-                ? await response.Content.ReadAsStringAsync()
+                ? TestPackages.WithoutRuntime(await response.Content.ReadAsStringAsync())
                 : $"{(int)response.StatusCode}";
         }
 
@@ -375,7 +382,7 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
         using var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(TestPackages.Html, await response.Content.ReadAsStringAsync());
+        Assert.Equal(TestPackages.Html, TestPackages.WithoutRuntime(await response.Content.ReadAsStringAsync()));
     }
 
     // ---- Features -------------------------------------------------------------------------------
