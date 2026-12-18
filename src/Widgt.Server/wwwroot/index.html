@@ -7,21 +7,33 @@
   <link rel="stylesheet" href="gallery.css">
 </head>
 <body>
-  <header>
+  <header class="top">
     <h1>Widgt</h1>
     <p class="tagline">W3C widgets, deployed and live.</p>
     <span id="status" class="status" aria-live="polite">connecting…</span>
   </header>
 
-  <section class="deploy" aria-labelledby="deploy-heading">
-    <h2 id="deploy-heading">Deploy a widget</h2>
-    <form id="deploy-form">
-      <label>Package (.wgt) <input type="file" name="widget" accept=".wgt,.zip" required></label>
-      <label>API key <input type="password" name="apiKey" autocomplete="off" placeholder="not needed in development"></label>
-      <button type="submit">Deploy</button>
-    </form>
-    <output id="deploy-result" class="result"></output>
-  </section>
+  <div class="layout">
+    <section class="deploy" aria-labelledby="deploy-heading">
+      <h2 id="deploy-heading">Deploy widgets</h2>
+      <div id="drop-zone" class="drop" tabindex="0" role="button" aria-describedby="drop-hint">
+        <p><strong>Drop .wgt packages here</strong> or press to choose them.</p>
+        <p id="drop-hint" class="hint">A package for a widget that is already deployed replaces it; the old version is kept for rolling back.</p>
+        <input id="package-input" class="visually-hidden" type="file" accept=".wgt,.zip" multiple tabindex="-1" aria-hidden="true">
+      </div>
+      <label class="key">API key
+        <input id="api-key" type="password" autocomplete="off" placeholder="not needed in development" aria-describedby="key-message">
+      </label>
+      <p id="key-message" class="key-message" role="alert"></p>
+      <ol id="results" class="results" aria-live="polite"></ol>
+    </section>
+
+    <aside class="activity" aria-labelledby="feed-heading">
+      <h2 id="feed-heading">Recent changes</h2>
+      <ol id="feed" class="feed" aria-live="polite"></ol>
+      <p class="hint feed-empty">Deployments, rollbacks and removals appear here as they happen, from this page or anywhere else.</p>
+    </aside>
+  </div>
 
   <main id="widgets" aria-live="polite"></main>
 
@@ -36,13 +48,26 @@
       </header>
       <p class="description"></p>
       <iframe class="frame" loading="lazy" referrerpolicy="same-origin"></iframe>
+      <details class="versions">
+        <summary>Versions</summary>
+        <ol class="version-list"></ol>
+      </details>
       <footer>
         <a class="open" target="_blank" rel="noopener">Open</a>
-        <button type="button" class="rollback">Roll back</button>
         <button type="button" class="remove">Remove</button>
       </footer>
     </article>
   </template>
+
+  <dialog id="remove-dialog" aria-labelledby="remove-text">
+    <form method="dialog">
+      <p id="remove-text"></p>
+      <div class="dialog-buttons">
+        <button value="keep" autofocus>Keep it</button>
+        <button value="remove" class="danger">Remove</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="/features?featureId=http%3A%2F%2Fwidgt.com%2Flive-reload&amp;file=signalr.min.js"></script>
   <script src="gallery.js"></script>
