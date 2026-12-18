@@ -138,6 +138,10 @@ public sealed partial class FeatureInjector(
         HtmlNode? previous = null;
         foreach (var (type, url) in includes)
         {
+            // Already there from an earlier run, as when a rolled back version is injected again.
+            if (AlreadyIncludes(document, type, url))
+                continue;
+
             var node =
                 type == FeatureIncludeType.Script
                     ? HtmlNode.CreateNode($"<script src=\"{HtmlEncode(url)}\"></script>")
@@ -152,6 +156,15 @@ public sealed partial class FeatureInjector(
         document.Save(buffer, document.Encoding ?? Encoding.UTF8);
         File.WriteAllBytes(startFile, buffer.ToArray());
     }
+
+    private static bool AlreadyIncludes(HtmlDocument document, FeatureIncludeType type, string url) =>
+        type == FeatureIncludeType.Script
+            ? document
+                .DocumentNode.Descendants("script")
+                .Any(n => HtmlEntity.DeEntitize(n.GetAttributeValue("src", "")) == url)
+            : document
+                .DocumentNode.Descendants("link")
+                .Any(n => HtmlEntity.DeEntitize(n.GetAttributeValue("href", "")) == url);
 
     private static string HtmlEncode(string value) => System.Net.WebUtility.HtmlEncode(value);
 
