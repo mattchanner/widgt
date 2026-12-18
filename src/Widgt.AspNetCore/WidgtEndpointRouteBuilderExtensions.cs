@@ -55,6 +55,25 @@ public static class WidgtEndpointRouteBuilderExtensions
             .WithName("WidgtPubSubHostScript")
             .ExcludeFromDescription();
 
+        // The <widgt-widget> element, and the SignalR client it loads for live reload.
+        foreach (
+            var (path, handler, name) in new (string, Func<HttpContext, IResult>, string)[]
+            {
+                (WidgtProtocol.HostComponentScript, HostScripts.HostComponent, "WidgtHostComponentScript"),
+                (WidgtProtocol.SignalRScript, HostScripts.SignalR, "WidgtSignalRScript"),
+            }
+        )
+        {
+            endpoints
+                .MapMethods(
+                    $"{options.WidgetPathPrefix.TrimEnd('/')}/{path}",
+                    [HttpMethods.Get, HttpMethods.Head],
+                    handler
+                )
+                .WithName(name)
+                .ExcludeFromDescription();
+        }
+
         // The W3C widget object every widget start page loads.
         endpoints
             .MapMethods(

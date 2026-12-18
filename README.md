@@ -20,6 +20,8 @@ Built on .NET 10 and ASP.NET Core. Version 2 is a rewrite of the original 2014 O
   choose the language in the URL (`/widgt/{slug}/locales/fr/…`) instead of relying on the browser's.
 - **Features**: client side libraries registered once on the server (`features/{name}/feature.xml`) and injected into
   every widget that asks for them, plus optional sandboxed server side features written in [Smolt](https://smolt-lang.org/).
+- **One-tag embedding**: `<widgt-widget server="…" slug="…">` frames a widget at its size, sandboxed, reloads
+  it on redeploy and joins it to pub/sub.
 - **Live notifications**: a SignalR hub announces deployments, so pages and apps can reload widgets automatically.
 - **Widgets talking to each other**: publish and subscribe between widgets on the same page, through a broker the
   host page loads from `/widgt/_host/pubsub.js`. See [the guide](https://mattchanner.github.io/widgt/docs/guide/pubsub.html).

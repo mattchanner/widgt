@@ -3,6 +3,11 @@
 Widgt serves widgets. Showing them is up to your app: a portal, an intranet home page, a kiosk or a dashboard. This
 page covers the parts every such app needs, and the dashboard sample in the repository puts them together.
 
+## The short way
+
+The [`<widgt-widget>` element](host-component.md) does everything on this page for one widget: one script tag and one
+element tag. Read on to build it yourself, or to see what the element does for you.
+
 ## List the widgets
 
 Fetch the list from the API. Send the language you want the names in:

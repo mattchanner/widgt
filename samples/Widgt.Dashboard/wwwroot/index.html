@@ -67,9 +67,10 @@
         </button>
       </header>
       <div class="tile-body">
-        <!-- Widgets are served from the Widgt server's origin, not this page's, so allow-same-origin gives them their own
-             origin (needed for module scripts and storage) without access to this page. -->
-        <iframe class="tile-frame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer" loading="lazy"></iframe>
+        <!-- The Widgt server's <widgt-widget> element frames the widget at its declared size, sandboxed, reloads it when
+             it is redeployed and joins it to pub/sub. Widgets are served from the Widgt server's origin, not this page's,
+             so allow-same-origin gives them their own origin without access to this page. -->
+        <widgt-widget class="tile-frame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></widgt-widget>
         <div class="tile-gone" hidden>
           <p>This widget was removed from the server.</p>
           <button type="button" data-action="remove">Remove from board</button>
