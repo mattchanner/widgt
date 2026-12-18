@@ -11,19 +11,27 @@ internal static class Program
     public static Task<int> Main(string[] args) => RunAsync(args, Console.Out, Console.Error);
 
     /// <summary>Runs the tool, printing to the given writers, so tests can run it in-process.</summary>
-    internal static Task<int> RunAsync(
+    internal static async Task<int> RunAsync(
         string[] args,
         TextWriter output,
         TextWriter error,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        Func<Uri, HttpClient>? httpClients = null
     )
     {
         var root = new RootCommand("Create, check, pack and deploy W3C widgets for a Widgt server.")
         {
             ValidateCommand.Create(),
             PackCommand.Create(),
+            NewCommand.Create(),
+            DeployCommand.Create(httpClients ?? (server => new HttpClient { BaseAddress = server })),
         };
-        return root.Parse(args)
-            .InvokeAsync(new InvocationConfiguration { Output = output, Error = error }, cancellationToken);
+        var parsed = root.Parse(args);
+        var exitCode = await parsed.InvokeAsync(
+            new InvocationConfiguration { Output = output, Error = error },
+            cancellationToken
+        );
+        // System.CommandLine prints the problem and the help, then returns 1, the code for an invalid widget.
+        return parsed.Errors.Count > 0 ? ExitCodes.Usage : exitCode;
     }
 }

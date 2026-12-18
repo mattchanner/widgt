@@ -8,11 +8,14 @@ internal static class Cli
 {
     public sealed record Result(int ExitCode, string Output, string Error);
 
-    public static async Task<Result> RunAsync(params string[] args)
+    public static Task<Result> RunAsync(params string[] args) => RunAsync(null, args);
+
+    /// <summary>Runs the tool with its HTTP clients coming from <paramref name="httpClients"/>.</summary>
+    public static async Task<Result> RunAsync(Func<Uri, HttpClient>? httpClients, params string[] args)
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var exitCode = await Program.RunAsync(args, output, error, TestContext.Current.CancellationToken);
+        var exitCode = await Program.RunAsync(args, output, error, TestContext.Current.CancellationToken, httpClients);
         return new Result(exitCode, output.ToString(), error.ToString());
     }
 }
