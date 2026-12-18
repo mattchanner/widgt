@@ -1,0 +1,18 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/Widgt.Embedding/Widgt.Embedding.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Widgt.AspNetCore/Widgt.AspNetCore.csproj" />
+    <Project Path="src/Widgt.Client/Widgt.Client.csproj" />
+    <Project Path="src/Widgt.Contracts/Widgt.Contracts.csproj" />
+    <Project Path="src/Widgt.Core/Widgt.Core.csproj" />
+    <Project Path="src/Widgt.Data/Widgt.Data.csproj" />
+    <Project Path="src/Widgt.Scripting.Smolt/Widgt.Scripting.Smolt.csproj" />
+    <Project Path="src/Widgt.Server/Widgt.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Widgt.Core.Tests/Widgt.Core.Tests.csproj" />
+    <Project Path="tests/Widgt.Server.Tests/Widgt.Server.Tests.csproj" />
+  </Folder>
+</Solution>

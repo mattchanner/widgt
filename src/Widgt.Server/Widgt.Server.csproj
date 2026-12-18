@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <Description>The Widgt server: a host for W3C widgets.</Description>
+    <IsPackable>false</IsPackable>
+    <UserSecretsId>widgt-server</UserSecretsId>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Widgt.AspNetCore\Widgt.AspNetCore.csproj" />
+    <ProjectReference Include="..\Widgt.Data\Widgt.Data.csproj" />
+    <ProjectReference Include="..\Widgt.Scripting.Smolt\Widgt.Scripting.Smolt.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Update="features\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="features\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
