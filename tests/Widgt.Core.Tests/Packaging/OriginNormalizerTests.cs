@@ -13,6 +13,7 @@ public class OriginNormalizerTests
     [InlineData("http://localhost:9000", "http://localhost:9000")]
     [InlineData("wss://live.example.com", "wss://live.example.com")]
     [InlineData("https://user:secret@example.com", "https://example.com")]
+    [InlineData("https://b\u00fccher.de", "https://xn--bcher-kva.de")]
     public void Normalizes_origins(string value, string expected)
     {
         Assert.True(OriginNormalizer.TryNormalize(value, out var origin));
@@ -27,6 +28,7 @@ public class OriginNormalizerTests
     [InlineData("ftp://x")]
     [InlineData("https://*.example.com")]
     [InlineData("")]
+    [InlineData("https://a.com\u200b")]
     public void Rejects_values_that_are_not_origins(string value)
     {
         Assert.False(OriginNormalizer.TryNormalize(value, out _));

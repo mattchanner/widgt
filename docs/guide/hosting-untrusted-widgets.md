@@ -77,7 +77,13 @@ also allows any subdomain of the origin. Inline scripts and styles keep working.
 - The header is sent alongside `WidgetContentSecurityPolicy`, if you set one; the browser applies both.
 
 It is off by default, so existing widgets that never declared their origins keep working. Turn it on once your
-widgets declare what they use: it stops a compromised or careless widget from sending data anywhere it likes.
+widgets declare what they use, so a careless or compromised widget can't quietly load code from, or post data to,
+servers it never declared.
+
+It is one layer, not a wall. Every widget shares the Widgt server's origin, so an unsandboxed widget can frame another
+page from that server and run script there under that page's rules, not its own. Against widgets you don't trust,
+combine it with a sandbox in `WidgetContentSecurityPolicy` (such as `sandbox allow-scripts`). Even then, CSP doesn't
+govern navigation: a widget can still send data away by navigating to, or opening, another site.
 
 ### 4. Keep management keys secret
 
