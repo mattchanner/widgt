@@ -149,9 +149,14 @@ docs locally: `dotnet tool restore && dotnet docfx docs/docfx.json --serve`.
 
 ```bash
 dotnet build Widgt.slnx
-dotnet test Widgt.slnx
+dotnet test --solution Widgt.slnx
 dotnet tool restore && dotnet ef migrations add <Name> -p src/Widgt.Data -s src/Widgt.Data   # schema changes
 ```
+
+Every warning is an error, and C# is formatted by [CSharpier](https://csharpier.com): run
+`dotnet tool restore && dotnet csharpier format .` before committing (CI runs `dotnet csharpier check .`). The commit
+that first formatted everything is listed in `.git-blame-ignore-revs`; to skip it in `git blame`, run
+`git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 
 | Project | |
 | --- | --- |
