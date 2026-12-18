@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Lets widgets on the same page talk to each other: widgt.pubsub.publish(topic, data) and
+  widgt.pubsub.subscribe(topic, handler). Messages go through the page hosting the widgets, which needs the broker
+  script that MapWidgt serves at {WidgetPathPrefix}/_host/pubsub.js. See docs/guide/pubsub.md.
+-->
+<feature>
+  <name>http://widgt.com/pubsub</name>
+  <script src="pubsub.js" />
+</feature>

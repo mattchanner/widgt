@@ -1,4 +1,5 @@
-// Conway's Game of Life on a wrapping grid.
+// Conway's Game of Life on a wrapping grid. With the pub/sub feature it publishes life.state and obeys life.command
+// ("play", "pause", "step", "random" or "clear") from other widgets on the page.
 (function () {
   "use strict";
 
@@ -11,6 +12,14 @@
   const colour = (name) => style.getPropertyValue(name).trim();
 
   let columns = 0, rows = 0, cells = new Uint8Array(0), generation = 0, timer = null;
+
+  const pubsub = window.widgt && window.widgt.pubsub;
+  function publishState() {
+    if (!pubsub) return;
+    let alive = 0;
+    for (let i = 0; i < cells.length; i++) alive += cells[i];
+    pubsub.publish("life.state", { playing: timer !== null, generation, alive });
+  }
 
   function resize() {
     const ratio = window.devicePixelRatio || 1;
@@ -67,18 +76,21 @@
     cells = next;
     generation++;
     draw();
+    if (generation % 50 === 0) publishState();
   }
 
   function setPlaying(playing) {
     clearInterval(timer);
     timer = playing ? setInterval(step, 90) : null;
     playButton.textContent = playing ? "Pause" : "Play";
+    publishState();
   }
 
   function randomise() {
     for (let i = 0; i < cells.length; i++) cells[i] = Math.random() < 0.25 ? 1 : 0;
     generation = 0;
     draw();
+    publishState();
   }
 
   // Drawing: the first cell touched decides whether the drag adds or removes cells.
@@ -108,8 +120,21 @@
   document.getElementById("step").addEventListener("click", () => { setPlaying(false); step(); });
   document.getElementById("random").addEventListener("click", randomise);
   document.getElementById("clear").addEventListener("click", () => {
-    setPlaying(false); cells.fill(0); generation = 0; draw();
+    cells.fill(0); generation = 0; draw(); setPlaying(false);
   });
+
+  const commands = {
+    play: () => setPlaying(true),
+    pause: () => setPlaying(false),
+    step: () => { setPlaying(false); step(); },
+    random: randomise,
+    clear: () => document.getElementById("clear").click(),
+  };
+  if (pubsub) {
+    pubsub.subscribe("life.command", (command) => {
+      if (Object.hasOwn(commands, command)) commands[command]();
+    });
+  }
 
   new ResizeObserver(resize).observe(canvas);
   resize();

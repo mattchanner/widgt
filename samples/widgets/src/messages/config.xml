@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets"
+        id="https://example.org/widgt/messages"
+        version="1.0"
+        width="360"
+        height="320">
+  <name>Messages</name>
+  <description>Shows every pub/sub message the widgets on this page send each other, and sends your own.</description>
+  <author>Widgt samples</author>
+  <license>MIT</license>
+  <icon src="icon.svg"/>
+  <content src="index.html"/>
+  <!-- Required: without pub/sub there is nothing to show. -->
+  <feature name="http://widgt.com/pubsub"/>
+</widget>

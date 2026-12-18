@@ -18,7 +18,8 @@ namespace Microsoft.AspNetCore.Builder;
 public static class WidgtEndpointRouteBuilderExtensions
 {
     /// <summary>
-    /// Maps widget file serving, feature file serving, the management API and the SignalR hub. Call
+    /// Maps widget file serving, feature file serving, the pub/sub broker script for host pages, the management API
+    /// and the SignalR hub. Call
     /// <c>UseCors</c>, <c>UseAuthentication</c> and <c>UseAuthorization</c> before this.
     /// </summary>
     /// <param name="endpoints">The route builder.</param>
@@ -38,6 +39,14 @@ public static class WidgtEndpointRouteBuilderExtensions
                 $"{options.WidgetPathPrefix.TrimEnd('/')}/{{slug}}/{{**path}}",
                 (HttpContext context, string slug, string? path, WidgetContentHandler handler) => handler.HandleAsync(context, slug, path))
             .WithName("WidgtWidgetFile")
+            .ExcludeFromDescription();
+
+        // The broker a host page loads so its widgets can message each other. A literal segment, so it wins over {slug}.
+        endpoints.MapMethods(
+                $"{options.WidgetPathPrefix.TrimEnd('/')}/{WidgtProtocol.PubSubHostScript}",
+                [HttpMethods.Get, HttpMethods.Head],
+                HostScripts.PubSub)
+            .WithName("WidgtPubSubHostScript")
             .ExcludeFromDescription();
 
         endpoints.MapMethods(

@@ -19,6 +19,8 @@ Built on .NET 10 and ASP.NET Core. Version 2 is a rewrite of the original 2014 O
 - **Features**: client side libraries registered once on the server (`features/{name}/feature.xml`) and injected into
   every widget that asks for them, plus optional sandboxed server side features written in [Smolt](https://smolt-lang.org/).
 - **Live notifications**: a SignalR hub announces deployments, so pages and apps can reload widgets automatically.
+- **Widgets talking to each other**: publish and subscribe between widgets on the same page, through a broker the
+  host page loads from `/widgt/_host/pubsub.js`. See [the guide](https://mattchanner.github.io/widgt/docs/guide/pubsub.html).
 - **REST management API**: deploy, redeploy, remove and roll back widgets; OpenAPI description at `/openapi/v1.json`.
 - **Versioning**: each redeploy archives the previous version; roll back with one call.
 - **Persistence**: Entity Framework Core (SQLite by default; any EF Core provider works).
