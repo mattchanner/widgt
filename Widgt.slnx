@@ -11,10 +11,12 @@
     <Project Path="src/Widgt.Data/Widgt.Data.csproj" />
     <Project Path="src/Widgt.Scripting.Smolt/Widgt.Scripting.Smolt.csproj" />
     <Project Path="src/Widgt.Server/Widgt.Server.csproj" />
+    <Project Path="src/Widgt.Storage.AzureBlobs/Widgt.Storage.AzureBlobs.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Widgt.Cli.Tests/Widgt.Cli.Tests.csproj" />
     <Project Path="tests/Widgt.Core.Tests/Widgt.Core.Tests.csproj" />
+    <Project Path="tests/Widgt.Extensions.Tests/Widgt.Extensions.Tests.csproj" />
     <Project Path="tests/Widgt.Browser.Tests/Widgt.Browser.Tests.csproj" />
     <Project Path="tests/Widgt.Server.Tests/Widgt.Server.Tests.csproj" />
   </Folder>
