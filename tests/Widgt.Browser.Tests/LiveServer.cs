@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging;
 using Widgt.Contracts;
 using Widgt.Tests;
 
@@ -34,6 +35,9 @@ public sealed class LiveServer : IAsyncLifetime
 
     /// <summary>Gets the server's address, such as http://127.0.0.1:53211/.</summary>
     public Uri BaseAddress { get; private set; } = null!;
+
+    /// <summary>The server's error logs, so a failed request in a test can say why.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> Errors { get; } = new();
 
     /// <summary>Gets the directory served at /test-host/.</summary>
     public string HostPagesDirectory { get; }
@@ -72,6 +76,7 @@ public sealed class LiveServer : IAsyncLifetime
         if (!response.IsSuccessStatusCode)
             throw new InvalidOperationException(
                 $"Deploying {packagePath} failed: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}"
+                    + $"\nServer errors:\n{string.Join("\n", Errors)}"
             );
         var result = await response.Content.ReadFromJsonAsync<DeploymentResultDto>();
         return result!.Widget.Slug;
@@ -101,10 +106,37 @@ public sealed class LiveServer : IAsyncLifetime
                 "Widgt:Security:AllowAnonymousManagement",
                 server.AnonymousManagement ? "true" : "false"
             );
+            builder.ConfigureLogging(logging => logging.AddProvider(new ErrorCollector(server.Errors)));
             builder.ConfigureServices(services =>
                 services.AddSingleton<IStartupFilter>(new HostPagesFilter(server.HostPagesDirectory))
             );
         }
+    }
+
+    private sealed class ErrorCollector(System.Collections.Concurrent.ConcurrentQueue<string> errors)
+        : ILoggerProvider,
+            ILogger
+    {
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter
+        )
+        {
+            if (IsEnabled(logLevel))
+                errors.Enqueue($"{formatter(state, exception)} {exception}");
+        }
+
+        public void Dispose() { }
     }
 
     private sealed class HostPagesFilter(string directory) : IStartupFilter

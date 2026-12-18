@@ -66,8 +66,34 @@ public sealed partial class WidgetStore
             target = Path.Combine(versions, $"{versionId}-{suffix}");
         }
 
-        Directory.Move(LiveDirectory(slug), target);
+        MoveDirectory(LiveDirectory(slug), target);
         return Path.GetFileName(target);
+    }
+
+    /// <summary>
+    /// Moves a directory, retrying for up to about two seconds while it is refused. Windows refuses to move a directory
+    /// while a file in it is open, as it is for the moment a request is serving it, so a deploy during a page load would
+    /// otherwise fail.
+    /// </summary>
+    public static void MoveDirectory(string source, string destination)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.Move(source, destination);
+                return;
+            }
+            catch (Exception ex)
+                when (attempt < 20
+                    && ex is IOException or UnauthorizedAccessException
+                    && Directory.Exists(source)
+                    && !Directory.Exists(destination)
+                )
+            {
+                Thread.Sleep(Math.Min(25 * attempt, 200));
+            }
+        }
     }
 
     /// <summary>Gets the directory of an archived version, or null when it does not exist.</summary>

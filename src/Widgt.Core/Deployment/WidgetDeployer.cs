@@ -178,7 +178,7 @@ public sealed partial class WidgetDeployer(
             // Move first so that the widget disappears atomically, then delete at leisure.
             var trash = store.NewStagingPath();
             if (Directory.Exists(store.LiveDirectory(slug)))
-                Directory.Move(store.LiveDirectory(slug), trash);
+                WidgetStore.MoveDirectory(store.LiveDirectory(slug), trash);
             WidgetStore.DeleteQuietly(trash);
             WidgetStore.DeleteQuietly(store.VersionsDirectory(slug));
 
@@ -272,7 +272,7 @@ public sealed partial class WidgetDeployer(
 
         try
         {
-            Directory.Move(staging, live);
+            WidgetStore.MoveDirectory(staging, live);
             await repository.UpsertAsync(widget, cancellationToken);
         }
         catch
@@ -281,7 +281,7 @@ public sealed partial class WidgetDeployer(
                 WidgetStore.DeleteQuietly(live);
             if (archivedVersion is not null)
             {
-                Directory.Move(Path.Combine(store.VersionsDirectory(widget.Slug), archivedVersion), live);
+                WidgetStore.MoveDirectory(Path.Combine(store.VersionsDirectory(widget.Slug), archivedVersion), live);
             }
 
             throw;
