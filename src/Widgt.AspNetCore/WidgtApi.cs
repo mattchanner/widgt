@@ -179,7 +179,8 @@ public static class WidgtApi
             Height: localized.Height,
             StartFilePath: start is null ? null : WidgetFileUrl(options, model.Slug, start.Src),
             IconPath: icon is null ? null : WidgetFileUrl(options, model.Slug, icon.Src),
-            DeployedAt: localized.DeployedAt
+            DeployedAt: localized.DeployedAt,
+            Revision: string.IsNullOrEmpty(model.Widget.Revision) ? null : model.Widget.Revision
         );
     }
 

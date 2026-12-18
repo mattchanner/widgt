@@ -25,6 +25,12 @@ public class Widget : Entity
 
     public string DefaultLocale { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Gets or sets which revision of the widget is live: a new one for every deploy and rollback, in the version id
+    /// format, so an archived version's id is the revision it had. Empty for widgets deployed before revisions.
+    /// </summary>
+    public string Revision { get; set; } = string.Empty;
+
     /// <summary>Gets or sets when this version of the widget was deployed (UTC).</summary>
     public DateTimeOffset DeployedAt { get; set; }
 
