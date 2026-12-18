@@ -36,6 +36,26 @@ public class HostComponentTests(LiveServer server, BrowserFixture browser)
         return page;
     }
 
+    private async Task GotoHostAsync(IPage page, string body)
+    {
+        var name = Guid.NewGuid().ToString("n") + ".html";
+        server.WriteHostPage(
+            name,
+            $$"""
+            <!DOCTYPE html>
+            <html><head><meta charset="utf-8"><title>Host</title>
+            <script>
+              window.events = [];
+              for (const type of ["widgt-load", "widgt-updated", "widgt-removed", "widgt-error"])
+                document.addEventListener(type, e => window.events.push({ type }));
+            </script>
+            <script src="/widgt/_host/widgt-widget.js"></script>
+            </head><body>{{body}}</body></html>
+            """
+        );
+        await page.GotoAsync(new Uri(server.BaseAddress, "test-host/" + name).ToString());
+    }
+
     private string Tag(string slug, string extra = "") =>
         $"""<widgt-widget server="{WebUtility.HtmlEncode(server.BaseAddress.ToString())}" slug="{WebUtility.HtmlEncode(slug)}" {extra}></widgt-widget>""";
 
@@ -194,5 +214,86 @@ public class HostComponentTests(LiveServer server, BrowserFixture browser)
         await lifeFrame.Locator("#random").ClickAsync();
 
         await Expect(log.Last).ToContainTextAsync("life.state");
+    }
+
+    [Fact]
+    public async Task A_removed_widget_comes_back_when_deployed_again()
+    {
+        var slug = await DeployPageAsync("http://e/host-back", "<p>first</p>");
+        var page = await HostAsync(Tag(slug));
+        await page.WaitForFunctionAsync("document.querySelector('widgt-widget').liveConnected === true");
+        using (var http = new HttpClient { BaseAddress = server.BaseAddress })
+            (await http.DeleteAsync($"api/widgt/{slug}")).EnsureSuccessStatusCode();
+        await WaitForEventAsync(page, "widgt-removed");
+
+        await DeployPageAsync("http://e/host-back", "<p>again</p>");
+
+        await Expect(page.Locator("widgt-widget").FrameLocator("iframe").Locator("p")).ToHaveTextAsync("again");
+    }
+
+    [Fact]
+    public async Task An_unknown_widget_appears_when_deployed()
+    {
+        var page = await HostAsync(Tag("e-host-later"));
+        await WaitForEventAsync(page, "widgt-error");
+        await page.WaitForFunctionAsync("document.querySelector('widgt-widget').liveConnected === true");
+
+        await DeployPageAsync("http://e/host-later", "<p>arrived</p>");
+
+        await Expect(page.Locator("widgt-widget").FrameLocator("iframe").Locator("p")).ToHaveTextAsync("arrived");
+    }
+
+    [Fact]
+    public async Task Catches_up_after_the_connection_drops()
+    {
+        var slug = await DeployPageAsync("http://e/host-dropped", "<p>before</p>");
+        var page = await browser.NewPageAsync();
+        var sockets = new List<IWebSocketRoute>();
+        await page.RouteWebSocketAsync("**/hubs/widgt**", ws =>
+        {
+            ws.ConnectToServer();
+            lock (sockets)
+                sockets.Add(ws);
+        });
+        var down = false;
+        await page.RouteAsync("**/hubs/widgt/negotiate**", route => down ? route.AbortAsync() : route.ContinueAsync());
+        await GotoHostAsync(page, Tag(slug));
+        await page.WaitForFunctionAsync("document.querySelector('widgt-widget').liveConnected === true");
+
+        // The server goes away for longer than SignalR's own reconnect attempts, and a redeploy happens meanwhile.
+        down = true;
+        IWebSocketRoute[] open;
+        lock (sockets)
+            open = [.. sockets];
+        foreach (var ws in open)
+            await ws.CloseAsync();
+        await page.WaitForFunctionAsync("document.querySelector('widgt-widget').liveConnected === false");
+        await DeployPageAsync("http://e/host-dropped", "<p>after</p>");
+        await page.WaitForTimeoutAsync(4000);
+        down = false;
+
+        await Expect(page.Locator("widgt-widget").FrameLocator("iframe").Locator("p"))
+            .ToHaveTextAsync("after", new() { Timeout = 30000 });
+    }
+
+    [Fact]
+    public async Task Goes_live_when_the_server_comes_back()
+    {
+        var slug = await DeployPageAsync("http://e/host-late-hub", "<p>one</p>");
+        var page = await browser.NewPageAsync();
+        var down = true;
+        await page.RouteAsync("**/hubs/widgt/negotiate**", route => down ? route.AbortAsync() : route.ContinueAsync());
+        await GotoHostAsync(page, Tag(slug));
+        await WaitForEventAsync(page, "widgt-load");
+        await page.WaitForTimeoutAsync(1500);
+        down = false;
+
+        await page.WaitForFunctionAsync(
+            "document.querySelector('widgt-widget').liveConnected === true",
+            null,
+            new() { Timeout = 30000 }
+        );
+        await DeployPageAsync("http://e/host-late-hub", "<p>two</p>");
+        await Expect(page.Locator("widgt-widget").FrameLocator("iframe").Locator("p")).ToHaveTextAsync("two");
     }
 }
