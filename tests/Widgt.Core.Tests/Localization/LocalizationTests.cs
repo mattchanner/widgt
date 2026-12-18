@@ -8,63 +8,60 @@ using Widgt.Tests;
 
 namespace Widgt.Core.Tests.Localization;
 
-[TestFixture]
 public class LocaleNameTests
 {
-    [Test]
-    public void It_throws_for_a_null_locale() => Assert.That(() => new LocaleName(null!), Throws.ArgumentNullException);
+    [Fact]
+    public void It_throws_for_a_null_locale() => Assert.Throws<ArgumentNullException>(() => new LocaleName(null!));
 
-    [Test]
-    public void It_throws_for_an_empty_locale() => Assert.That(() => new LocaleName(string.Empty), Throws.ArgumentException);
+    [Fact]
+    public void It_throws_for_an_empty_locale() => Assert.Throws<ArgumentException>(() => new LocaleName(string.Empty));
 
-    [Test]
-    public void It_lower_cases_and_normalises_the_delimiter() => Assert.That(new LocaleName("en_GB").ToString(), Is.EqualTo("en-gb"));
+    [Fact]
+    public void It_lower_cases_and_normalises_the_delimiter() => Assert.Equal("en-gb", new LocaleName("en_GB").ToString());
 
-    [Test]
-    public void It_has_structural_equality() => Assert.That(new LocaleName("en-GB"), Is.EqualTo(new LocaleName("en-gb")));
+    [Fact]
+    public void It_has_structural_equality() => Assert.Equal(new LocaleName("en-gb"), new LocaleName("en-GB"));
 
-    [Test]
-    public void It_is_not_equal_to_a_different_locale() => Assert.That(new LocaleName("en-GB"), Is.Not.EqualTo(new LocaleName("de-DE")));
+    [Fact]
+    public void It_is_not_equal_to_a_different_locale() => Assert.NotEqual(new LocaleName("de-DE"), new LocaleName("en-GB"));
 
-    [Test]
-    public void It_partially_matches_a_bare_language() => Assert.That(new LocaleName("en-GB").PartiallyMatches("en"), Is.True);
+    [Fact]
+    public void It_partially_matches_a_bare_language() => Assert.True(new LocaleName("en-GB").PartiallyMatches("en"));
 
-    [TestCase("en-")]
-    [TestCase("en-GB")]
-    [TestCase("e")]
-    public void It_does_not_partially_match(string other) => Assert.That(new LocaleName("en-GB").PartiallyMatches(other), Is.False);
+    [Theory]
+    [InlineData("en-")]
+    [InlineData("en-GB")]
+    [InlineData("e")]
+    public void It_does_not_partially_match(string other) => Assert.False(new LocaleName("en-GB").PartiallyMatches(other));
 
-    [Test]
+    [Fact]
     public void Equality_operators_work()
     {
-        Assert.Multiple(() =>
-        {
-            Assert.That(new LocaleName("en-GB") == new LocaleName("en-GB"), Is.True);
-            Assert.That(new LocaleName("en-GB") == new LocaleName("en-US"), Is.False);
-            Assert.That(new LocaleName("en-GB") == null, Is.False);
-            Assert.That(null == new LocaleName("en"), Is.False);
-            Assert.That(new LocaleName("en-GB") != new LocaleName("en"), Is.True);
-        });
+        Assert.True(new LocaleName("en-GB") == new LocaleName("en-GB"));
+        Assert.False(new LocaleName("en-GB") == new LocaleName("en-US"));
+        Assert.False(new LocaleName("en-GB") == null);
+        Assert.False(null == new LocaleName("en"));
+        Assert.True(new LocaleName("en-GB") != new LocaleName("en"));
     }
 
-    [Test]
+    [Fact]
     public void ParseLanguageHeader_orders_by_quality_and_keeps_every_language()
     {
         // The old parser cut the header at the first ';', silently dropping "fr" here.
         var locales = LocaleName.ParseLanguageHeader("fr;q=0.5, en-GB, en;q=0.9, de;q=0");
-        Assert.That(locales.Select(l => l.Value), Is.EqualTo(new[] { "en-gb", "en", "fr" }));
+        Assert.Equal(new[] { "en-gb", "en", "fr" }, locales.Select(l => l.Value));
     }
 
-    [TestCase("*")]
-    [TestCase("../../etc")]
-    [TestCase("en/../..")]
-    [TestCase("en\\x")]
-    [TestCase("")]
+    [Theory]
+    [InlineData("*")]
+    [InlineData("../../etc")]
+    [InlineData("en/../..")]
+    [InlineData("en\\x")]
+    [InlineData("")]
     public void ParseLanguageHeader_drops_wildcards_and_malformed_tags(string header) =>
-        Assert.That(LocaleName.ParseLanguageHeader(header), Is.Empty);
+        Assert.Empty(LocaleName.ParseLanguageHeader(header));
 }
 
-[TestFixture]
 public class LocalizrTests
 {
     private sealed class LanguageAware(string language) : ILanguageAware
@@ -72,29 +69,29 @@ public class LocalizrTests
         public string Language { get; set; } = language;
     }
 
-    [Test]
+    [Fact]
     public void BestMatches_returns_exact_then_partial_then_unlocalized()
     {
         var input = new[] { "", "de-DE", "en-GB", "en", "en-", "en-US" }.Select(l => new LanguageAware(l));
         var matches = input.BestMatches(new LocaleName("en-GB")).Select(m => m.Language);
-        Assert.That(matches, Is.EqualTo(new[] { "en-GB", "en", "" }));
+        Assert.Equal(new[] { "en-GB", "en", "" }, matches);
     }
 
-    [Test]
+    [Fact]
     public void Description_localized_to_first_matching_en()
     {
         var descriptions = ConfigFiles.Parse("ElementLocalizationDescription").LocalizedTo("en-US").Descriptions;
-        Assert.That(descriptions.Single().Text, Is.EqualTo("This element would be used."));
+        Assert.Equal("This element would be used.", descriptions.Single().Text);
     }
 
-    [Test]
+    [Fact]
     public void Description_localized_to_first_unlocalized_when_nothing_matches()
     {
         var descriptions = ConfigFiles.Parse("ElementLocalizationDescription").LocalizedTo("fr-FR").Descriptions;
-        Assert.That(descriptions.Single().Text, Does.StartWith("This element is unlocalized"));
+        Assert.StartsWith("This element is unlocalized", descriptions.Single().Text);
     }
 
-    [Test]
+    [Fact]
     public void LocalizedTo_keeps_one_element_per_collection()
     {
         string[] languages = ["en-GB", "en-US", "de-DE", "en", ""];
@@ -112,19 +109,16 @@ public class LocalizrTests
 
         var localized = widget.LocalizedTo("en-GB");
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(localized.Descriptions.Single().Language, Is.EqualTo("en-GB"));
-            Assert.That(localized.Names.Single().Language, Is.EqualTo("en-GB"));
-            Assert.That(localized.Icons.Single().Language, Is.EqualTo("en-GB"));
-            Assert.That(localized.Preferences.Single().Language, Is.EqualTo("en-GB"));
-            Assert.That(localized.Features.Single().Language, Is.EqualTo("en-GB"));
-            Assert.That(localized.Licenses.Single().Language, Is.EqualTo("en-GB"));
-            Assert.That(localized.Contents.Single().Language, Is.EqualTo("en-GB"));
-        });
+        Assert.Equal("en-GB", localized.Descriptions.Single().Language);
+        Assert.Equal("en-GB", localized.Names.Single().Language);
+        Assert.Equal("en-GB", localized.Icons.Single().Language);
+        Assert.Equal("en-GB", localized.Preferences.Single().Language);
+        Assert.Equal("en-GB", localized.Features.Single().Language);
+        Assert.Equal("en-GB", localized.Licenses.Single().Language);
+        Assert.Equal("en-GB", localized.Contents.Single().Language);
     }
 
-    [Test]
+    [Fact]
     public void LocalizedTo_copies_non_localized_content()
     {
         var widget = new Widget
@@ -141,27 +135,22 @@ public class LocalizrTests
 
         var localized = widget.LocalizedTo("en-GB");
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(localized.Author, Is.SameAs(widget.Author));
-            Assert.That(localized.DefaultLocale, Is.EqualTo("cn"));
-            Assert.That(localized.Height, Is.EqualTo(200));
-            Assert.That(localized.Width, Is.EqualTo(300));
-            Assert.That(localized.Version, Is.EqualTo("1.0"));
-            Assert.That(localized.WidgetId, Is.EqualTo("http://example/widget"));
-            Assert.That(localized.ViewModes, Is.EqualTo(new[] { "fullscreen" }));
-            Assert.That(localized.AccessRequests.Single().Origin, Is.EqualTo("http://example.com"));
-        });
+        Assert.Same(widget.Author, localized.Author);
+        Assert.Equal("cn", localized.DefaultLocale);
+        Assert.Equal(200, localized.Height);
+        Assert.Equal(300, localized.Width);
+        Assert.Equal("1.0", localized.Version);
+        Assert.Equal("http://example/widget", localized.WidgetId);
+        Assert.Equal(new[] { "fullscreen" }, localized.ViewModes);
+        Assert.Equal("http://example.com", localized.AccessRequests.Single().Origin);
     }
 }
 
-[TestFixture]
-public class FolderLocalizationTests
+public class FolderLocalizationTests : IDisposable
 {
     private string root = null!;
 
-    [SetUp]
-    public void SetUp()
+    public FolderLocalizationTests()
     {
         root = TestPackages.TempDirectory();
         Directory.CreateDirectory(Path.Combine(root, "widget", "locales", "en-gb"));
@@ -170,34 +159,34 @@ public class FolderLocalizationTests
         File.WriteAllText(Path.Combine(root, "secret.txt"), "secret");
     }
 
-    [TearDown]
-    public void TearDown() => TestPackages.DeleteDirectory(root);
+    public void Dispose() => TestPackages.DeleteDirectory(root);
 
     private string WidgetRoot => Path.Combine(root, "widget");
 
-    [Test]
+    [Fact]
     public void Picks_the_localized_copy() =>
-        Assert.That(File.ReadAllText(Localizr.ResolveFile(WidgetRoot, "index.html", [new LocaleName("en-GB")])!), Is.EqualTo("british"));
+        Assert.Equal("british", File.ReadAllText(Localizr.ResolveFile(WidgetRoot, "index.html", [new LocaleName("en-GB")])!));
 
-    [Test]
+    [Fact]
     public void Falls_back_to_the_unlocalized_file() =>
-        Assert.That(File.ReadAllText(Localizr.ResolveFile(WidgetRoot, "index.html", [new LocaleName("fr")])!), Is.EqualTo("default"));
+        Assert.Equal("default", File.ReadAllText(Localizr.ResolveFile(WidgetRoot, "index.html", [new LocaleName("fr")])!));
 
-    [Test]
+    [Fact]
     public void Returns_null_for_a_missing_file() =>
-        Assert.That(Localizr.ResolveFile(WidgetRoot, "missing.html", []), Is.Null);
+        Assert.Null(Localizr.ResolveFile(WidgetRoot, "missing.html", []));
 
-    [TestCase("../secret.txt")]
-    [TestCase("..\\secret.txt")]
+    [Theory]
+    [InlineData("../secret.txt")]
+    [InlineData("..\\secret.txt")]
     public void Refuses_paths_outside_the_widget(string path) =>
-        Assert.That(Localizr.ResolveFile(WidgetRoot, path, []), Is.Null);
+        Assert.Null(Localizr.ResolveFile(WidgetRoot, path, []));
 
-    [Test]
+    [Fact]
     public void Ignores_locales_that_would_escape_the_locales_folder()
     {
         // A LocaleName built directly (not from a header) is not validated, so ResolveFile must check it.
         File.WriteAllText(Path.Combine(root, "widget", "locales", "index.html"), "wrong");
         var resolved = Localizr.ResolveFile(WidgetRoot, "secret.txt", [new LocaleName("..")]);
-        Assert.That(resolved, Is.Null);
+        Assert.Null(resolved);
     }
 }
