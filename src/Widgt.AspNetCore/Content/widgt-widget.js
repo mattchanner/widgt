@@ -71,6 +71,7 @@
   const deployed = Symbol("deployed");
   const undeployed = Symbol("undeployed");
   const connected = Symbol("connected");
+  const lost = Symbol("lost");
 
   let signalRLoading = null;
   function loadSignalR(base) {
@@ -90,37 +91,69 @@
     return signalRLoading;
   }
 
-  // One hub connection per server, shared by its elements and stopped when the last one leaves.
+  // One hub connection per server, shared by its elements and stopped when the last one leaves. It never gives up:
+  // a long-lived page outlasts a server restart, and catches up on what it missed when it reconnects.
   const hubs = new Map();
+  const retryDelays = [0, 1000, 2000, 5000];
+  const retryPolicy = { nextRetryDelayInMilliseconds: (context) => retryDelays[context.previousRetryCount] ?? 10000 };
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   function join(element, base) {
     const key = base.href;
     let hub = hubs.get(key);
     if (!hub) {
-      hub = { elements: new Set(), connection: null };
+      hub = { elements: new Set(), connection: null, live: false };
       hubs.set(key, hub);
-      hub.ready = loadSignalR(base).then(() => {
-        if (hubs.get(key) !== hub) return;
-        const connection = new window.signalR.HubConnectionBuilder()
-          .withUrl(new URL("hubs/widgt", base).toString())
-          .withAutomaticReconnect()
-          .build();
-        connection.on("WidgetDeployed", (widgetId, slug) => hub.elements.forEach((e) => e[deployed](slug)));
-        connection.on("WidgetUndeployed", (widgetId, slug) => hub.elements.forEach((e) => e[undeployed](slug)));
-        hub.connection = connection;
-        return connection.start();
-      });
+      start(hub, key, base);
     }
     hub.elements.add(element);
-    hub.ready
-      .then(() => {
-        if (hub.elements.has(element)) element[connected]();
-      })
-      .catch(() => {
-        // No live updates; the widget still works. Reloading the page tries again.
-        if (hubs.get(key) === hub) hubs.delete(key);
-      });
+    if (hub.live) element[connected](false);
     return key;
+  }
+
+  async function start(hub, key, base) {
+    const current = () => hubs.get(key) === hub && hub.elements.size > 0;
+    for (let attempt = 0; hubs.get(key) === hub; attempt++) {
+      try {
+        await loadSignalR(base);
+        if (!hub.connection) hub.connection = connect(hub, key, base);
+        await hub.connection.start();
+        if (!current()) {
+          hub.connection.stop();
+          return;
+        }
+        hub.live = true;
+        // Anything after the first attempt may have missed deployments while the server was away.
+        hub.elements.forEach((e) => e[connected](attempt > 0));
+        return;
+      } catch {
+        await wait(retryPolicy.nextRetryDelayInMilliseconds({ previousRetryCount: attempt + 1 }));
+      }
+    }
+  }
+
+  function connect(hub, key, base) {
+    const connection = new window.signalR.HubConnectionBuilder()
+      .withUrl(new URL("hubs/widgt", base).toString())
+      .withAutomaticReconnect(retryPolicy)
+      .build();
+    connection.on("WidgetDeployed", (widgetId, slug) => hub.elements.forEach((e) => e[deployed](slug)));
+    connection.on("WidgetUndeployed", (widgetId, slug) => hub.elements.forEach((e) => e[undeployed](slug)));
+    connection.onreconnecting(() => {
+      hub.live = false;
+      hub.elements.forEach((e) => e[lost]());
+    });
+    connection.onreconnected(() => {
+      hub.live = true;
+      hub.elements.forEach((e) => e[connected](true));
+    });
+    connection.onclose(() => {
+      hub.live = false;
+      hub.elements.forEach((e) => e[lost]());
+      // Closed by leave() when the last element went; otherwise start again.
+      if (hubs.get(key) === hub && hub.elements.size > 0) start(hub, key, base);
+    });
+    return connection;
   }
 
   function leave(element, key) {
@@ -195,16 +228,23 @@
       this.#live = false;
     }
 
-    [connected]() {
+    [connected](catchUp) {
       this.#live = true;
+      // Deployments while disconnected weren't announced: look again, and reload only if something changed.
+      if (catchUp) this.#load(true, true);
     }
 
+    [lost]() {
+      this.#live = false;
+    }
+
+    // Matched on the slug asked for, so a widget that was removed, or wasn't deployed yet, appears when it is.
     [deployed](slug) {
-      if (this.#widget && this.#widget.slug === slug) this.#load(true);
+      if (this.getAttribute("slug") === slug) this.#load(true);
     }
 
     [undeployed](slug) {
-      if (!this.#widget || this.#widget.slug !== slug) return;
+      if (this.getAttribute("slug") !== slug || !this.#widget) return;
       const widget = this.#widget;
       this.#generation++;
       this.#widget = null;
@@ -256,7 +296,7 @@
       this.#emit("widgt-error", { widget: null, message });
     }
 
-    async #load(updated = false) {
+    async #load(updated = false, onlyIfChanged = false) {
       const generation = ++this.#generation;
       const server = this.getAttribute("server");
       const slug = this.getAttribute("slug");
@@ -272,6 +312,8 @@
         this.#fail(`"${server}" is not a server address.`);
         return;
       }
+      // Listening starts now, before the widget is found, so one that isn't deployed yet appears when it is.
+      this.#listen(base);
 
       let response;
       try {
@@ -288,6 +330,14 @@
       if (generation !== this.#generation) return;
 
       if (response.status === 404) {
+        if (onlyIfChanged && !this.#widget) return;
+        if (onlyIfChanged && this.#widget) {
+          const widget = this.#widget;
+          this.#widget = null;
+          this.#showNote("This widget was removed.");
+          this.#emit("widgt-removed", { widget });
+          return;
+        }
         this.#fail(`No widget called "${slug}" is deployed on ${base.origin}.`);
         return;
       }
@@ -298,8 +348,8 @@
 
       const widget = await response.json();
       if (generation !== this.#generation) return;
+      if (onlyIfChanged && this.#widget && this.#widget.deployedAt === widget.deployedAt) return;
       this.#show(widget, base, updated);
-      this.#listen(base);
     }
 
     // Joins the server's hub, unless live="false", leaving any other server's.

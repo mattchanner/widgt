@@ -116,11 +116,15 @@ function placeholderIcon(widget) {
 function renderBoard() {
     const existing = new Map([...elements.board.querySelectorAll(".tile")].map((tile) => [tile.dataset.slug, tile]));
 
+    // Tiles only move when they are out of place: moving one disconnects its <widgt-widget>, which restarts the widget.
+    let previous = null;
     for (const slug of pinned) {
         const tile = existing.get(slug) ?? createTile(slug);
         existing.delete(slug);
         updateTile(tile);
-        elements.board.append(tile);
+        const next = previous ? previous.nextElementSibling : elements.board.firstElementChild;
+        if (next !== tile) elements.board.insertBefore(tile, next);
+        previous = tile;
     }
 
     for (const stale of existing.values()) stale.remove();

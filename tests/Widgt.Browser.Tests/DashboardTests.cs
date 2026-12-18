@@ -48,4 +48,62 @@ public class DashboardTests(LiveServer server, BrowserFixture browser)
         await Expect(tile.Locator("widgt-widget")).ToHaveCountAsync(1);
         await Expect(tile.Locator("widgt-widget").FrameLocator("iframe").Locator("#random")).ToBeVisibleAsync();
     }
+
+    private async Task<string> DeployPageAsync(string id, string name, string body)
+    {
+        var path = Path.Combine(server.HostPagesDirectory, Guid.NewGuid().ToString("n") + ".wgt");
+        var manifest = TestPackages
+            .Manifest(id)
+            .Replace("<name>Test widget</name>", $"<name>{name}</name>", StringComparison.Ordinal);
+        await using (var file = File.Create(path))
+            await TestPackages
+                .Create(new Dictionary<string, string> { ["config.xml"] = manifest, ["index.html"] = body })
+                .CopyToAsync(file);
+        return await server.DeployAsync(path);
+    }
+
+    private static async Task<ILocator> PinAsync(IPage page, string name)
+    {
+        await page.Locator("#catalogue li")
+            .Filter(new() { HasText = name })
+            .GetByRole(AriaRole.Button, new() { Name = "Add" })
+            .ClickAsync();
+        var tile = page.Locator(".tile").Filter(new() { HasText = name });
+        await page.WaitForFunctionAsync(
+            "n => [...document.querySelectorAll('.tile')].some(t => t.textContent.includes(n) && t.querySelector('widgt-widget').liveConnected)",
+            name
+        );
+        return tile;
+    }
+
+    [Fact]
+    public async Task A_redeployed_tile_is_marked_updated()
+    {
+        await DeployPageAsync("http://e/dash-updated", "Dash updated", "<p>one</p>");
+        var page = await OpenDashboardAsync();
+        var tile = await PinAsync(page, "Dash updated");
+
+        await DeployPageAsync("http://e/dash-updated", "Dash updated", "<p>two</p>");
+
+        await Expect(tile).ToHaveAttributeAsync("data-flash", "Updated");
+        await Expect(tile.Locator("widgt-widget").FrameLocator("iframe").Locator("p")).ToHaveTextAsync("two");
+    }
+
+    [Fact]
+    public async Task Other_deployments_leave_tiles_running()
+    {
+        await DeployPageAsync("http://e/dash-steady", "Dash steady", "<p>steady</p>");
+        var page = await OpenDashboardAsync();
+        var tile = await PinAsync(page, "Dash steady");
+        await tile.Locator("widgt-widget")
+            .FrameLocator("iframe")
+            .Locator("p")
+            .EvaluateAsync("p => p.dataset.marked = 'yes'");
+
+        await DeployPageAsync("http://e/dash-other", "Dash other", "<p>other</p>");
+        await Expect(page.Locator("#catalogue li").Filter(new() { HasText = "Dash other" })).ToBeVisibleAsync();
+
+        await Expect(tile.Locator("widgt-widget").FrameLocator("iframe").Locator("p[data-marked=yes]"))
+            .ToHaveCountAsync(1);
+    }
 }
