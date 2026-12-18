@@ -70,7 +70,8 @@ internal static class WatchCommand
         {
             await DeployCommand.DeployAsync(source, target, output, error, json: false, cancellationToken);
         }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        // Anything but stopping is reported, even a failure that races Ctrl+C: the loop then stops cleanly.
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             await error.WriteLineAsync($"{Report.Label(source)}: the deploy failed: {ex.Message}");
         }
