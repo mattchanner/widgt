@@ -11,6 +11,9 @@ internal static class ExitCodes
     /// <summary>The widget is invalid, or the server refused it.</summary>
     public const int Refused = 1;
 
+    /// <summary>The command line was wrong: an unknown command or option, or a missing argument.</summary>
+    public const int Usage = 2;
+
     /// <summary>The server could not be reached.</summary>
     public const int Unreachable = 3;
 }

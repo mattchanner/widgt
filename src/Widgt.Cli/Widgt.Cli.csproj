@@ -15,6 +15,9 @@
     <PackageReference Include="System.CommandLine" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Templates\**\*" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Widgt.Cli.Tests" />
   </ItemGroup>
 </Project>
