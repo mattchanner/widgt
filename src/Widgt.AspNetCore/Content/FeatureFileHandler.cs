@@ -37,7 +37,7 @@ internal sealed class FeatureFileHandler(IFeatureCatalog catalog, IOptionsMonito
         return StaticFileResults.File(
             context,
             path,
-            security.CurrentValue.WidgetContentSecurityPolicy,
+            [security.CurrentValue.WidgetContentSecurityPolicy],
             variesByLanguage: false
         );
     }

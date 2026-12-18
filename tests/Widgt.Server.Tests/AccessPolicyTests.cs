@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2014-2026 Matt Channer
 
+using System.Net;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Widgt.AspNetCore.Security;
+using Widgt.Contracts;
 using Widgt.Core.Model;
+using Widgt.Tests;
 
 namespace Widgt.Server.Tests;
 
@@ -72,5 +77,76 @@ public class AccessPolicyTests
     {
         var policy = AccessPolicy.Build([Access("https://ok.com"), Access("https://OK.com/x")])!;
         Assert.Contains("connect-src 'self' https://ok.com;", policy);
+    }
+}
+
+public sealed class AccessPolicyServerTests : IDisposable
+{
+    private const string Access = """<access origin="https://api.example.com"/>""";
+    private readonly WidgtServerFactory factory = new();
+
+    public void Dispose() => factory.Dispose();
+
+    [Fact]
+    public async Task Access_requests_are_not_enforced_by_default()
+    {
+        var policies = await PoliciesFor(factory, "http://e/access-off");
+        Assert.DoesNotContain(policies, p => p.Contains("connect-src", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Enforces_access_requests_when_enabled()
+    {
+        using var server = Enforcing(withOperatorPolicy: false);
+        var policies = await PoliciesFor(server, "http://e/access-on");
+        Assert.Contains(policies, p =>
+            p.Contains("connect-src 'self' https://api.example.com;", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public async Task Keeps_the_operator_policy_alongside()
+    {
+        using var server = Enforcing(withOperatorPolicy: true);
+        var policies = await PoliciesFor(server, "http://e/access-both");
+        Assert.Equal(2, policies.Count);
+        Assert.Contains(WidgtServerFactory.ContentSecurityPolicy, policies);
+        Assert.Contains(policies, p => p.StartsWith("default-src 'self';", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Wildcard_access_sends_no_access_policy()
+    {
+        using var server = Enforcing(withOperatorPolicy: false);
+        var policies = await PoliciesFor(server, "http://e/access-all", """<access origin="*"/>""");
+        Assert.Empty(policies);
+    }
+
+    private WebApplicationFactory<Program> Enforcing(bool withOperatorPolicy) =>
+        factory.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Widgt:Security:EnforceAccessRequests", "true");
+            if (!withOperatorPolicy)
+                b.UseSetting("Widgt:Security:WidgetContentSecurityPolicy", "");
+        });
+
+    private static async Task<List<string>> PoliciesFor(
+        WebApplicationFactory<Program> server,
+        string id,
+        string access = Access
+    )
+    {
+        using var admin = server.CreateClient();
+        admin.DefaultRequestHeaders.Add(WidgtProtocol.ApiKeyHeader, WidgtServerFactory.ApiKey);
+        using var deploy = await admin.PostAsync(
+            "/api/widgt",
+            WidgtServerFactory.Upload(TestPackages.Simple(id, access))
+        );
+        Expect.Equal(HttpStatusCode.Created, deploy.StatusCode, await deploy.Content.ReadAsStringAsync());
+
+        using var client = server.CreateClient();
+        using var response = await client.GetAsync($"/widgt/{id.Replace("http://", "").Replace('/', '-')}/index.html");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return response.Headers.TryGetValues("Content-Security-Policy", out var values) ? [.. values] : [];
     }
 }
