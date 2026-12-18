@@ -2,6 +2,8 @@
 // Copyright (c) 2014-2026 Matt Channer
 
 using System.Net;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
 using Widgt.Tests;
 
 namespace Widgt.Server.Tests;
@@ -83,5 +85,27 @@ public sealed class TelemetryTests : IDisposable
         recorder.Observe();
 
         Assert.Contains(recorder.Of("widgt.widgets.deployed"), m => m.Value == 2);
+    }
+}
+
+public sealed class TelemetryExportTests
+{
+    [Fact]
+    public void No_endpoint_registers_nothing()
+    {
+        using var factory = new WidgtServerFactory();
+        Assert.Null(factory.Services.GetService<OpenTelemetry.Trace.TracerProvider>());
+        Assert.Null(factory.Services.GetService<OpenTelemetry.Metrics.MeterProvider>());
+    }
+
+    [Fact]
+    public void An_endpoint_registers_the_sdk()
+    {
+        using var factory = new WidgtServerFactory();
+        using var exporting = factory.WithWebHostBuilder(b =>
+            b.UseSetting("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:4317")
+        );
+        Assert.NotNull(exporting.Services.GetService<OpenTelemetry.Trace.TracerProvider>());
+        Assert.NotNull(exporting.Services.GetService<OpenTelemetry.Metrics.MeterProvider>());
     }
 }
