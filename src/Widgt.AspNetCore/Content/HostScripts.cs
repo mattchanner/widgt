@@ -22,7 +22,16 @@ internal static class HostScripts
     public static IResult WidgetRuntime(HttpContext context) => Script(context, "widget-runtime.js");
 
     /// <summary>The <c>&lt;widgt-widget&gt;</c> custom element, <c>widgt-widget.js</c>.</summary>
-    public static IResult HostComponent(HttpContext context) => Script(context, "widgt-widget.js");
+    /// <remarks>The pub/sub broker comes first in the same file, so the component can create one before any frame loads.</remarks>
+    public static IResult HostComponent(HttpContext context) =>
+        Script(
+            context,
+            Cache
+                .GetOrAdd("widgt-widget.js", _ =>
+                    new(() => Load("Widgt.AspNetCore.pubsub-host.js", "Widgt.AspNetCore.widgt-widget.js"))
+                )
+                .Value
+        );
 
     /// <summary>The SignalR browser client, which the host component loads when the page has none.</summary>
     public static IResult SignalR(HttpContext context) => Script(context, "signalr.min.js");
@@ -40,12 +49,16 @@ internal static class HostScripts
         return TypedResults.Bytes(content, "text/javascript; charset=utf-8", entityTag: etag);
     }
 
-    private static (byte[], EntityTagHeaderValue) Load(string name)
+    private static (byte[], EntityTagHeaderValue) Load(params string[] names)
     {
-        using var stream = typeof(HostScripts).Assembly.GetManifestResourceStream(name)
-            ?? throw new InvalidOperationException($"The embedded resource {name} is missing.");
         using var copy = new MemoryStream();
-        stream.CopyTo(copy);
+        foreach (var name in names)
+        {
+            using var stream = typeof(HostScripts).Assembly.GetManifestResourceStream(name)
+                ?? throw new InvalidOperationException($"The embedded resource {name} is missing.");
+            stream.CopyTo(copy);
+            copy.WriteByte((byte)'\n');
+        }
         var bytes = copy.ToArray();
         return (bytes, new EntityTagHeaderValue($"\"{Convert.ToHexStringLower(SHA256.HashData(bytes))[..16]}\""));
     }

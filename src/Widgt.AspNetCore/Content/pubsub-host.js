@@ -7,6 +7,7 @@
 //
 //   <script src="https://widgets.example.com/widgt/_host/pubsub.js"></script>
 //   const broker = WidgtPubSub.createBroker({
+//     frames: () => [...],                          // optional: the iframes taking part (default: every iframe in root)
 //     allow: ({ action, topic, widget }) => true,   // optional: decide who may publish or subscribe to what
 //     onMessage: ({ topic, data, from }) => {},     // optional: see every message, for logging
 //   });
@@ -50,8 +51,13 @@
     var subscriptions = new WeakMap(); // a frame's window -> Set of topics
     var hostHandlers = new Map(); // topic -> Set of the page's own handlers
 
-    function frames() {
+    // options.frames lists the frames taking part, for frames a selector can't reach, such as inside shadow roots.
+    var listFrames = options.frames || function () {
       return Array.prototype.slice.call(root.querySelectorAll("iframe"));
+    };
+
+    function frames() {
+      return Array.prototype.slice.call(listFrames());
     }
 
     function frameOf(source) {
