@@ -44,7 +44,10 @@ public class PubSubTests(ServerFixture fixture) : IClassFixture<ServerFixture>
     [Fact]
     public async Task The_shipped_feature_adds_its_script_to_widgets_that_ask_for_it()
     {
-        Assert.SkipUnless(Directory.Exists(Path.Combine(ShippedFeatures, "pubsub")), "The server's features are not in the test output.");
+        Assert.SkipUnless(
+            Directory.Exists(Path.Combine(ShippedFeatures, "pubsub")),
+            "The server's features are not in the test output."
+        );
 
         using var server = factory.WithWebHostBuilder(b => b.UseSetting("Widgt:FeatureDirectory", ShippedFeatures));
         using (var admin = server.CreateClient())
@@ -73,7 +76,9 @@ public class PubSubTests(ServerFixture fixture) : IClassFixture<ServerFixture>
         using var admin = server.CreateClient();
         admin.DefaultRequestHeaders.Add(WidgtProtocol.ApiKeyHeader, WidgtServerFactory.ApiKey);
 
-        await using var stream = File.OpenRead(Path.Combine(SmoltScriptingTests.RepositoryRoot(), "samples", "widgets", name + ".wgt"));
+        await using var stream = File.OpenRead(
+            Path.Combine(SmoltScriptingTests.RepositoryRoot(), "samples", "widgets", name + ".wgt")
+        );
         using var deploy = await admin.PostAsync("/api/widgt", WidgtServerFactory.Upload(stream));
         Expect.Equal(HttpStatusCode.Created, deploy.StatusCode, await deploy.Content.ReadAsStringAsync());
     }

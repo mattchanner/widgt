@@ -25,7 +25,11 @@ public class FolderFeatureCatalogTests : IDisposable
     {
         root = TestPackages.TempDirectory();
         clock = new ManualClock();
-        catalog = new FolderFeatureCatalog(Options.Create(new WidgtOptions { FeatureDirectory = root }), NullLogger<FolderFeatureCatalog>.Instance, clock);
+        catalog = new FolderFeatureCatalog(
+            Options.Create(new WidgtOptions { FeatureDirectory = root }),
+            NullLogger<FolderFeatureCatalog>.Instance,
+            clock
+        );
     }
 
     public void Dispose() => TestPackages.DeleteDirectory(root);
@@ -42,7 +46,9 @@ public class FolderFeatureCatalogTests : IDisposable
     [Fact]
     public void Loads_includes_in_document_order()
     {
-        Write("ch", """
+        Write(
+            "ch",
+            """
             <feature>
               <name>charts</name>
               <script src="a.js"/>
@@ -51,10 +57,19 @@ public class FolderFeatureCatalogTests : IDisposable
               <middleware src="ignored.smolt"/>
               <unknown src="x"/>
             </feature>
-            """);
+            """
+        );
 
         Assert.True(catalog.TryGetFeature("CHARTS", out var feature));
-        Assert.Equal(new[] { new FeatureInclude(FeatureIncludeType.Script, "a.js"), new FeatureInclude(FeatureIncludeType.Stylesheet, "b.css"), new FeatureInclude(FeatureIncludeType.Middleware, "c.smolt", "api"), }, feature.Includes);
+        Assert.Equal(
+            new[]
+            {
+                new FeatureInclude(FeatureIncludeType.Script, "a.js"),
+                new FeatureInclude(FeatureIncludeType.Stylesheet, "b.css"),
+                new FeatureInclude(FeatureIncludeType.Middleware, "c.smolt", "api"),
+            },
+            feature.Includes
+        );
     }
 
     [Fact]

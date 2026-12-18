@@ -33,7 +33,8 @@ public sealed record FeatureDefinition(
     string Directory,
     string ManifestPath,
     DateTime ManifestLastWriteUtc,
-    IReadOnlyList<FeatureInclude> Includes);
+    IReadOnlyList<FeatureInclude> Includes
+);
 
 /// <summary>Looks up server registered features.</summary>
 public interface IFeatureCatalog

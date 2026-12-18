@@ -26,9 +26,11 @@ internal sealed class RecordingListener : IWidgetLifecycleListener
 
     public bool Throw { get; set; }
 
-    public Task OnDeployedAsync(WidgetModel widget, CancellationToken cancellationToken) => Record("deployed:" + widget.Slug);
+    public Task OnDeployedAsync(WidgetModel widget, CancellationToken cancellationToken) =>
+        Record("deployed:" + widget.Slug);
 
-    public Task OnUndeployedAsync(WidgetModel widget, CancellationToken cancellationToken) => Record("undeployed:" + widget.Slug);
+    public Task OnUndeployedAsync(WidgetModel widget, CancellationToken cancellationToken) =>
+        Record("undeployed:" + widget.Slug);
 
     private Task Record(string evt)
     {
@@ -68,7 +70,16 @@ public class WidgetDeployerTests : IDisposable
 
         var catalog = new FolderFeatureCatalog(options, NullLogger<FolderFeatureCatalog>.Instance);
         var injector = new FeatureInjector(catalog, options, NullLogger<FeatureInjector>.Instance);
-        deployer = new WidgetDeployer(store, registry, repository, injector, [listener], options, NullLogger<WidgetDeployer>.Instance, new SteppingClock());
+        deployer = new WidgetDeployer(
+            store,
+            registry,
+            repository,
+            injector,
+            [listener],
+            options,
+            NullLogger<WidgetDeployer>.Instance,
+            new SteppingClock()
+        );
     }
 
     public void Dispose() => TestPackages.DeleteDirectory(root);
@@ -118,7 +129,9 @@ public class WidgetDeployerTests : IDisposable
     [Fact]
     public async Task Rejects_a_widget_without_any_start_file()
     {
-        using var package = TestPackages.Create(new Dictionary<string, string> { ["config.xml"] = TestPackages.Manifest("http://e/w") });
+        using var package = TestPackages.Create(
+            new Dictionary<string, string> { ["config.xml"] = TestPackages.Manifest("http://e/w") }
+        );
 
         await Assert.ThrowsAnyAsync<WidgetPackageException>(() => deployer.DeployAsync(package));
         Assert.False(Directory.Exists(Path.Combine(DeployRoot, "e-w")));
@@ -271,7 +284,9 @@ public class WidgetDeployerTests : IDisposable
 
         using var second = TestPackages.Simple("http://example.com/a-b");
         await Assert.ThrowsAnyAsync<WidgetConflictException>(() => deployer.DeployAsync(second));
-        Assert.True(registry.TryGet("example-com-a-b", out var live) && live.Widget.WidgetId == "http://example.com/a.b");
+        Assert.True(
+            registry.TryGet("example-com-a-b", out var live) && live.Widget.WidgetId == "http://example.com/a.b"
+        );
     }
 
     [Fact]
@@ -286,7 +301,10 @@ public class WidgetDeployerTests : IDisposable
     [Fact]
     public async Task Warns_about_a_missing_optional_feature()
     {
-        using var package = TestPackages.Simple("http://e/w", "<feature name=\"http://example.com/camera\" required=\"false\"/>");
+        using var package = TestPackages.Simple(
+            "http://e/w",
+            "<feature name=\"http://example.com/camera\" required=\"false\"/>"
+        );
         var result = await deployer.DeployAsync(package);
         Assert.Contains(result.Warnings, item => item.Contains("http://example.com/camera"));
     }
@@ -297,12 +315,17 @@ public class WidgetDeployerTests : IDisposable
         WriteFeature("first", "<script src=\"a.js\"/>");
         WriteFeature("http://example.com/second", "<script src=\"b.js\"/><stylesheet src=\"c.css\"/>");
 
-        using var package = TestPackages.Create(new Dictionary<string, string>
-        {
-            ["config.xml"] = TestPackages.Manifest("http://e/w", "<feature name=\"first\"/><feature name=\"http://example.com/second\"/>"),
-            ["index.html"] = TestPackages.Html,
-            ["locales/fr/index.html"] = TestPackages.Html,
-        });
+        using var package = TestPackages.Create(
+            new Dictionary<string, string>
+            {
+                ["config.xml"] = TestPackages.Manifest(
+                    "http://e/w",
+                    "<feature name=\"first\"/><feature name=\"http://example.com/second\"/>"
+                ),
+                ["index.html"] = TestPackages.Html,
+                ["locales/fr/index.html"] = TestPackages.Html,
+            }
+        );
 
         var result = await deployer.DeployAsync(package);
 
@@ -350,6 +373,9 @@ public class WidgetDeployerTests : IDisposable
     {
         var directory = Path.Combine(settings.FeatureDirectory, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        File.WriteAllText(Path.Combine(directory, FolderFeatureCatalog.ManifestFileName), $"<feature><name>{id}</name>{includes}</feature>");
+        File.WriteAllText(
+            Path.Combine(directory, FolderFeatureCatalog.ManifestFileName),
+            $"<feature><name>{id}</name>{includes}</feature>"
+        );
     }
 }

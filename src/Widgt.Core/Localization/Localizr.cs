@@ -16,7 +16,8 @@ public static class Localizr
     /// Orders <paramref name="items"/> by how well they match <paramref name="locale"/>: the first exact match,
     /// then the first partial (language only) match, then the first unlocalized item.
     /// </summary>
-    public static IEnumerable<T> BestMatches<T>(this IEnumerable<T> items, LocaleName locale) where T : ILanguageAware
+    public static IEnumerable<T> BestMatches<T>(this IEnumerable<T> items, LocaleName locale)
+        where T : ILanguageAware
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(locale);
@@ -32,8 +33,10 @@ public static class Localizr
             }
 
             var itemLocale = new LocaleName(item.Language);
-            if (locale.ExactlyMatches(itemLocale)) collector.TryAdd(0, item);
-            else if (locale.PartiallyMatches(itemLocale)) collector.TryAdd(1, item);
+            if (locale.ExactlyMatches(itemLocale))
+                collector.TryAdd(0, item);
+            else if (locale.PartiallyMatches(itemLocale))
+                collector.TryAdd(1, item);
         }
 
         return collector.Values;
@@ -50,7 +53,8 @@ public static class Localizr
     {
         ArgumentNullException.ThrowIfNull(locales);
 
-        if (!PathGuard.TryResolve(widgetRoot, relativePath, out var original)) return null;
+        if (!PathGuard.TryResolve(widgetRoot, relativePath, out var original))
+            return null;
 
         var localeRoot = Path.Combine(widgetRoot, LocaleFolderName);
         var alreadyLocalized = PathGuard.IsWithin(localeRoot, original);
@@ -59,7 +63,8 @@ public static class Localizr
         {
             foreach (var locale in locales)
             {
-                if (!locale.IsWellFormed) continue;
+                if (!locale.IsWellFormed)
+                    continue;
 
                 var localeFolder = Path.Combine(localeRoot, locale.Value);
                 if (PathGuard.TryResolve(localeFolder, relativePath, out var candidate) && File.Exists(candidate))

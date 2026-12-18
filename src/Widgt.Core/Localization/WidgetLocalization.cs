@@ -8,14 +8,18 @@ namespace Widgt.Core.Localization;
 /// <summary>Helpers for producing a single-locale view of a widget manifest.</summary>
 public static class WidgetLocalization
 {
-    public static T? FindByLanguage<T>(this IEnumerable<T>? items, string locale) where T : ILanguageAware =>
-        items is null ? default : items.FirstOrDefault(t => string.Equals(t.Language, locale, StringComparison.Ordinal));
+    public static T? FindByLanguage<T>(this IEnumerable<T>? items, string locale)
+        where T : ILanguageAware =>
+        items is null
+            ? default
+            : items.FirstOrDefault(t => string.Equals(t.Language, locale, StringComparison.Ordinal));
 
-    public static T? FindDefault<T>(this IEnumerable<T>? items) where T : ILanguageAware =>
+    public static T? FindDefault<T>(this IEnumerable<T>? items)
+        where T : ILanguageAware =>
         items is null ? default : items.FirstOrDefault(t => string.IsNullOrEmpty(t.Language));
 
-    public static T? FindByBestMatchingLocale<T>(this IEnumerable<T> items, LocaleName locale) where T : ILanguageAware =>
-        items.BestMatches(locale).FirstOrDefault();
+    public static T? FindByBestMatchingLocale<T>(this IEnumerable<T> items, LocaleName locale)
+        where T : ILanguageAware => items.BestMatches(locale).FirstOrDefault();
 
     /// <summary>
     /// Returns a copy of <paramref name="widget"/> in which every localizable collection holds only the single
@@ -49,6 +53,6 @@ public static class WidgetLocalization
         };
     }
 
-    private static List<T> Best<T>(IEnumerable<T> source, LocaleName locale) where T : class, ILanguageAware =>
-        source.FindByBestMatchingLocale(locale) is { } match ? [match] : [];
+    private static List<T> Best<T>(IEnumerable<T> source, LocaleName locale)
+        where T : class, ILanguageAware => source.FindByBestMatchingLocale(locale) is { } match ? [match] : [];
 }

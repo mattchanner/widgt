@@ -56,7 +56,8 @@ public sealed class ConfigFileParser
         if (root.Name != WidgetNamespace + "widget")
         {
             throw new ConfigFileParseException(
-                $"Unexpected root element. Expected {{{WidgetNamespace}}}widget, got {root.Name}.");
+                $"Unexpected root element. Expected {{{WidgetNamespace}}}widget, got {root.Name}."
+            );
         }
 
         var widget = new Widget
@@ -66,7 +67,11 @@ public sealed class ConfigFileParser
             Height = PositiveInt(root, "height"),
             Width = PositiveInt(root, "width"),
             DefaultLocale = AttributeString(root, "defaultlocale"),
-            ViewModes = [.. AttributeString(root, "viewmodes").Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)],
+            ViewModes =
+            [
+                .. AttributeString(root, "viewmodes")
+                    .Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            ],
         };
 
         ParseNames(root, widget);
@@ -82,20 +87,23 @@ public sealed class ConfigFileParser
         return widget;
     }
 
-    private static IEnumerable<XElement> Elements(XElement parent, string name) => parent.Elements(WidgetNamespace + name);
+    private static IEnumerable<XElement> Elements(XElement parent, string name) =>
+        parent.Elements(WidgetNamespace + name);
 
     private static void ParsePreferences(XElement root, Widget widget)
     {
         foreach (var element in Elements(root, "preference"))
         {
-            widget.Preferences.Add(new Preference
-            {
-                Widget = widget,
-                Name = AttributeString(element, "name"),
-                Value = AttributeString(element, "value"),
-                Readonly = AttributeString(element, "readonly") == "true",
-                Language = Language(element),
-            });
+            widget.Preferences.Add(
+                new Preference
+                {
+                    Widget = widget,
+                    Name = AttributeString(element, "name"),
+                    Value = AttributeString(element, "value"),
+                    Readonly = AttributeString(element, "readonly") == "true",
+                    Language = Language(element),
+                }
+            );
         }
     }
 
@@ -104,7 +112,8 @@ public sealed class ConfigFileParser
         foreach (var element in Elements(root, "feature"))
         {
             var name = AttributeString(element, "name").Trim();
-            if (name.Length == 0) continue;
+            if (name.Length == 0)
+                continue;
 
             var feature = new FeatureRequest
             {
@@ -116,12 +125,14 @@ public sealed class ConfigFileParser
 
             foreach (var parameter in Elements(element, "param"))
             {
-                feature.Parameters.Add(new FeatureParameter
-                {
-                    Feature = feature,
-                    Name = AttributeString(parameter, "name"),
-                    Value = AttributeString(parameter, "value"),
-                });
+                feature.Parameters.Add(
+                    new FeatureParameter
+                    {
+                        Feature = feature,
+                        Name = AttributeString(parameter, "name"),
+                        Value = AttributeString(parameter, "value"),
+                    }
+                );
             }
 
             widget.Features.Add(feature);
@@ -132,12 +143,14 @@ public sealed class ConfigFileParser
     {
         foreach (var element in Elements(root, "description"))
         {
-            widget.Descriptions.Add(new Description
-            {
-                Widget = widget,
-                Text = element.Value.Trim(),
-                Language = Language(element),
-            });
+            widget.Descriptions.Add(
+                new Description
+                {
+                    Widget = widget,
+                    Text = element.Value.Trim(),
+                    Language = Language(element),
+                }
+            );
         }
     }
 
@@ -145,13 +158,15 @@ public sealed class ConfigFileParser
     {
         foreach (var element in Elements(root, "license"))
         {
-            widget.Licenses.Add(new License
-            {
-                Widget = widget,
-                HRef = AttributeString(element, "href"),
-                Contents = element.Value.Trim(),
-                Language = Language(element),
-            });
+            widget.Licenses.Add(
+                new License
+                {
+                    Widget = widget,
+                    HRef = AttributeString(element, "href"),
+                    Contents = element.Value.Trim(),
+                    Language = Language(element),
+                }
+            );
         }
     }
 
@@ -160,16 +175,19 @@ public sealed class ConfigFileParser
         foreach (var element in Elements(root, "content"))
         {
             var src = AttributeString(element, "src").Trim();
-            if (src.Length == 0) continue;
+            if (src.Length == 0)
+                continue;
 
-            widget.Contents.Add(new Content
-            {
-                Widget = widget,
-                Src = src,
-                Encoding = AttributeString(element, "encoding"),
-                Type = AttributeString(element, "type"),
-                Language = Language(element),
-            });
+            widget.Contents.Add(
+                new Content
+                {
+                    Widget = widget,
+                    Src = src,
+                    Encoding = AttributeString(element, "encoding"),
+                    Type = AttributeString(element, "type"),
+                    Language = Language(element),
+                }
+            );
         }
     }
 
@@ -178,14 +196,17 @@ public sealed class ConfigFileParser
         foreach (var element in Elements(root, "access"))
         {
             var origin = AttributeString(element, "origin");
-            if (origin.Length == 0) continue;
+            if (origin.Length == 0)
+                continue;
 
-            widget.AccessRequests.Add(new AccessRequest
-            {
-                Widget = widget,
-                Origin = origin,
-                Subdomains = AttributeString(element, "subdomains") == "true",
-            });
+            widget.AccessRequests.Add(
+                new AccessRequest
+                {
+                    Widget = widget,
+                    Origin = origin,
+                    Subdomains = AttributeString(element, "subdomains") == "true",
+                }
+            );
         }
     }
 
@@ -201,14 +222,16 @@ public sealed class ConfigFileParser
                 Language = Language(element),
             };
 
-            if (name.Value.Length == 0 && name.Short.Length == 0) continue;
+            if (name.Value.Length == 0 && name.Short.Length == 0)
+                continue;
             widget.Names.Add(name);
         }
     }
 
     private static void ParseAuthor(XElement root, Widget widget)
     {
-        if (root.Element(WidgetNamespace + "author") is not { } element) return;
+        if (root.Element(WidgetNamespace + "author") is not { } element)
+            return;
 
         widget.Author = new Author
         {
@@ -224,16 +247,30 @@ public sealed class ConfigFileParser
         foreach (var element in Elements(root, "icon"))
         {
             var src = AttributeString(element, "src").Trim();
-            if (src.Length == 0) continue;
+            if (src.Length == 0)
+                continue;
 
-            widget.Icons.Add(new Icon { Widget = widget, Src = src, Language = Language(element) });
+            widget.Icons.Add(
+                new Icon
+                {
+                    Widget = widget,
+                    Src = src,
+                    Language = Language(element),
+                }
+            );
         }
     }
 
     private static string Language(XElement element) => AttributeString(element, XNamespace.Xml + "lang");
 
     private static int? PositiveInt(XElement element, XName attributeName) =>
-        int.TryParse(AttributeString(element, attributeName), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed > 0
+        int.TryParse(
+            AttributeString(element, attributeName),
+            NumberStyles.Integer,
+            CultureInfo.InvariantCulture,
+            out var parsed
+        )
+        && parsed > 0
             ? parsed
             : null;
 

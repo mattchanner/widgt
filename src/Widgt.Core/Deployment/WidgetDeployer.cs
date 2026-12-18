@@ -46,7 +46,11 @@ public interface IWidgetDeployer
     /// Restores an archived version (the newest when <paramref name="versionId"/> is null). The version it replaces
     /// is archived in turn, so a rollback can itself be undone. Returns null when there is nothing to restore.
     /// </summary>
-    Task<WidgetModel?> RollbackAsync(string slug, string? versionId = null, CancellationToken cancellationToken = default);
+    Task<WidgetModel?> RollbackAsync(
+        string slug,
+        string? versionId = null,
+        CancellationToken cancellationToken = default
+    );
 }
 
 /// <summary>The default <see cref="IWidgetDeployer"/>.</summary>
@@ -58,7 +62,8 @@ public sealed partial class WidgetDeployer(
     IEnumerable<IWidgetLifecycleListener> listeners,
     IOptions<WidgtOptions> options,
     ILogger<WidgetDeployer> logger,
-    TimeProvider? timeProvider = null) : IWidgetDeployer
+    TimeProvider? timeProvider = null
+) : IWidgetDeployer
 {
     // Deployments are rare and touch shared directories, so they are simply serialised.
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -80,24 +85,30 @@ public sealed partial class WidgetDeployer(
 
             var widget = WidgetPackage.ReadManifest(packageFile, limits);
             var idErrors = WidgetIdentifier.Validate(widget.WidgetId);
-            if (idErrors.Count > 0) throw new WidgetPackageException(idErrors);
+            if (idErrors.Count > 0)
+                throw new WidgetPackageException(idErrors);
 
             widget.Slug = WidgetIdentifier.CreateSlug(widget.WidgetId);
             LogDeploying(widget.WidgetId, widget.Slug);
 
-            if (registry.TryGet(widget.Slug, out var existing) &&
-                !string.Equals(existing.Widget.WidgetId, widget.WidgetId, StringComparison.Ordinal))
+            if (
+                registry.TryGet(widget.Slug, out var existing)
+                && !string.Equals(existing.Widget.WidgetId, widget.WidgetId, StringComparison.Ordinal)
+            )
             {
                 throw new WidgetConflictException(
-                    $"The widget \"{widget.WidgetId}\" would be served at \"{widget.Slug}\", which is already used by \"{existing.Widget.WidgetId}\".");
+                    $"The widget \"{widget.WidgetId}\" would be served at \"{widget.Slug}\", which is already used by \"{existing.Widget.WidgetId}\"."
+                );
             }
 
             await WidgetPackage.ExtractAsync(packageFile, staging, limits, cancellationToken);
 
             WidgetValidator.InferStartFile(widget, staging);
             var report = WidgetValidator.Validate(widget, staging);
-            if (report.IsValid) report.Merge(featureInjector.Inject(widget, staging));
-            if (!report.IsValid) throw new WidgetPackageException(report.Errors);
+            if (report.IsValid)
+                report.Merge(featureInjector.Inject(widget, staging));
+            if (!report.IsValid)
+                throw new WidgetPackageException(report.Errors);
 
             widget.DeployedAt = clock.GetUtcNow();
             var (model, replacedVersion) = await ActivateAsync(widget, staging, cancellationToken);
@@ -123,12 +134,16 @@ public sealed partial class WidgetDeployer(
     /// <inheritdoc />
     public async Task<bool> UndeployAsync(string slug, CancellationToken cancellationToken = default)
     {
-        if (!WidgetStore.IsValidSlug(slug)) return false;
+        if (!WidgetStore.IsValidSlug(slug))
+            return false;
 
         await gate.WaitAsync(cancellationToken);
         try
         {
-            if (!registry.TryGet(slug, out var model) && await repository.FindBySlugAsync(slug, cancellationToken) is null)
+            if (
+                !registry.TryGet(slug, out var model)
+                && await repository.FindBySlugAsync(slug, cancellationToken) is null
+            )
             {
                 return false;
             }
@@ -138,12 +153,14 @@ public sealed partial class WidgetDeployer(
 
             // Move first so that the widget disappears atomically, then delete at leisure.
             var trash = store.NewStagingPath();
-            if (Directory.Exists(store.LiveDirectory(slug))) Directory.Move(store.LiveDirectory(slug), trash);
+            if (Directory.Exists(store.LiveDirectory(slug)))
+                Directory.Move(store.LiveDirectory(slug), trash);
             WidgetStore.DeleteQuietly(trash);
             WidgetStore.DeleteQuietly(store.VersionsDirectory(slug));
 
             LogUndeployed(slug);
-            if (model is not null) await NotifyAsync(l => l.OnUndeployedAsync(model, cancellationToken));
+            if (model is not null)
+                await NotifyAsync(l => l.OnUndeployedAsync(model, cancellationToken));
             return true;
         }
         finally
@@ -157,15 +174,21 @@ public sealed partial class WidgetDeployer(
         WidgetStore.IsValidSlug(slug) ? store.GetVersions(slug) : [];
 
     /// <inheritdoc />
-    public async Task<WidgetModel?> RollbackAsync(string slug, string? versionId = null, CancellationToken cancellationToken = default)
+    public async Task<WidgetModel?> RollbackAsync(
+        string slug,
+        string? versionId = null,
+        CancellationToken cancellationToken = default
+    )
     {
-        if (!WidgetStore.IsValidSlug(slug)) return null;
+        if (!WidgetStore.IsValidSlug(slug))
+            return null;
 
         await gate.WaitAsync(cancellationToken);
         try
         {
             versionId ??= store.GetVersions(slug).FirstOrDefault()?.VersionId;
-            if (versionId is null || store.VersionDirectory(slug, versionId) is not { } versionDirectory) return null;
+            if (versionId is null || store.VersionDirectory(slug, versionId) is not { } versionDirectory)
+                return null;
 
             var manifest = WidgetStore.FindManifest(versionDirectory)
                 ?? throw new WidgetPackageException($"Version {versionId} has no config.xml and cannot be restored.");
@@ -196,12 +219,17 @@ public sealed partial class WidgetDeployer(
     /// Swaps the staged files in as the live copy of the widget and records it, archiving or restoring the previous
     /// copy so that a failure at any step leaves the old widget in place.
     /// </summary>
-    private async Task<(WidgetModel Model, string? ReplacedVersion)> ActivateAsync(Widget widget, string staging, CancellationToken cancellationToken)
+    private async Task<(WidgetModel Model, string? ReplacedVersion)> ActivateAsync(
+        Widget widget,
+        string staging,
+        CancellationToken cancellationToken
+    )
     {
         var live = store.LiveDirectory(widget.Slug);
         string? archivedVersion = null;
 
-        if (Directory.Exists(live)) archivedVersion = store.ArchiveLive(widget.Slug, clock.GetUtcNow());
+        if (Directory.Exists(live))
+            archivedVersion = store.ArchiveLive(widget.Slug, clock.GetUtcNow());
 
         try
         {
@@ -210,7 +238,8 @@ public sealed partial class WidgetDeployer(
         }
         catch
         {
-            if (Directory.Exists(live)) WidgetStore.DeleteQuietly(live);
+            if (Directory.Exists(live))
+                WidgetStore.DeleteQuietly(live);
             if (archivedVersion is not null)
             {
                 Directory.Move(Path.Combine(store.VersionsDirectory(widget.Slug), archivedVersion), live);
@@ -223,8 +252,10 @@ public sealed partial class WidgetDeployer(
         registry.Set(model);
 
         var keep = options.Value.MaxRetainedVersions;
-        if (keep <= 0) WidgetStore.DeleteQuietly(store.VersionsDirectory(widget.Slug));
-        else store.PruneVersions(widget.Slug, keep);
+        if (keep <= 0)
+            WidgetStore.DeleteQuietly(store.VersionsDirectory(widget.Slug));
+        else
+            store.PruneVersions(widget.Slug, keep);
 
         return (model, keep > 0 ? archivedVersion : null);
     }
@@ -259,7 +290,10 @@ public sealed partial class WidgetDeployer(
     [LoggerMessage(Level = LogLevel.Information, Message = "Deploying widget {WidgetId} as {Slug}")]
     private partial void LogDeploying(string widgetId, string slug);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Deployed widget {WidgetId} to {Directory} with {WarningCount} warning(s)")]
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Deployed widget {WidgetId} to {Directory} with {WarningCount} warning(s)"
+    )]
     private partial void LogDeployed(string widgetId, string directory, int warningCount);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Rejected widget package: {Reason}")]

@@ -28,55 +28,74 @@ public static class WidgtEndpointRouteBuilderExtensions
     public static IEndpointRouteBuilder MapWidgt(
         this IEndpointRouteBuilder endpoints,
         string apiPath = WidgtProtocol.DefaultApiPath,
-        string hubPath = WidgtProtocol.DefaultHubPath)
+        string hubPath = WidgtProtocol.DefaultHubPath
+    )
     {
         ArgumentNullException.ThrowIfNull(endpoints);
 
         var options = endpoints.ServiceProvider.GetRequiredService<IOptions<WidgtOptions>>().Value;
 
         // Widget files. Mapped for every method so server side features can handle POSTs too.
-        endpoints.Map(
+        endpoints
+            .Map(
                 $"{options.WidgetPathPrefix.TrimEnd('/')}/{{slug}}/{{**path}}",
-                (HttpContext context, string slug, string? path, WidgetContentHandler handler) => handler.HandleAsync(context, slug, path))
+                (HttpContext context, string slug, string? path, WidgetContentHandler handler) =>
+                    handler.HandleAsync(context, slug, path)
+            )
             .WithName("WidgtWidgetFile")
             .ExcludeFromDescription();
 
         // The broker a host page loads so its widgets can message each other. A literal segment, so it wins over {slug}.
-        endpoints.MapMethods(
+        endpoints
+            .MapMethods(
                 $"{options.WidgetPathPrefix.TrimEnd('/')}/{WidgtProtocol.PubSubHostScript}",
                 [HttpMethods.Get, HttpMethods.Head],
-                HostScripts.PubSub)
+                HostScripts.PubSub
+            )
             .WithName("WidgtPubSubHostScript")
             .ExcludeFromDescription();
 
-        endpoints.MapMethods(
+        endpoints
+            .MapMethods(
                 options.FeaturePathPrefix,
                 [HttpMethods.Get, HttpMethods.Head],
-                (HttpContext context, [FromQuery] string? featureId, [FromQuery] string? file, FeatureFileHandler handler) =>
-                    handler.Handle(context, featureId, file))
+                (
+                    HttpContext context,
+                    [FromQuery] string? featureId,
+                    [FromQuery] string? file,
+                    FeatureFileHandler handler
+                ) => handler.Handle(context, featureId, file)
+            )
             .WithName("WidgtFeatureFile")
             .ExcludeFromDescription();
 
         var api = endpoints.MapGroup(apiPath).WithTags("Widgets").RequireCors(WidgtSecurityOptions.CorsPolicyName);
 
         api.MapGet("", WidgtApi.List)
-            .WithName("ListWidgets").WithSummary("Lists deployed widgets, localized by Accept-Language.");
+            .WithName("ListWidgets")
+            .WithSummary("Lists deployed widgets, localized by Accept-Language.");
 
-        api.MapGet("/{slug}", WidgtApi.Get)
-            .WithName("GetWidget").WithSummary("Gets one deployed widget.");
+        api.MapGet("/{slug}", WidgtApi.Get).WithName("GetWidget").WithSummary("Gets one deployed widget.");
 
         api.MapGet("/{slug}/versions", WidgtApi.Versions)
-            .WithName("ListWidgetVersions").WithSummary("Lists the archived versions of a widget that can be rolled back to.");
+            .WithName("ListWidgetVersions")
+            .WithSummary("Lists the archived versions of a widget that can be rolled back to.");
 
         var management = api.MapGroup("").RequireAuthorization(WidgtSecurityOptions.ManagementPolicyName);
 
         foreach (var method in new[] { HttpMethods.Post, HttpMethods.Put })
         {
-            management.MapMethods("", [method], WidgtApi.Deploy)
+            management
+                .MapMethods("", [method], WidgtApi.Deploy)
                 .WithName(method == HttpMethods.Post ? "DeployWidget" : "RedeployWidget")
                 .WithSummary("Deploys a widget package (.wgt), replacing any earlier version of the same widget.")
                 // Routing enforces these as a content type filter, so all accepted types are declared together.
-                .Accepts<IFormFile>("multipart/form-data", "application/widget", "application/zip", "application/octet-stream")
+                .Accepts<IFormFile>(
+                    "multipart/form-data",
+                    "application/widget",
+                    "application/zip",
+                    "application/octet-stream"
+                )
                 .Produces<DeploymentResultDto>(StatusCodes.Status201Created)
                 .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
                 .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
@@ -85,11 +104,15 @@ public static class WidgtEndpointRouteBuilderExtensions
                 .DisableAntiforgery();
         }
 
-        management.MapDelete("/{slug}", WidgtApi.Delete)
-            .WithName("UndeployWidget").WithSummary("Removes a widget and its archived versions.");
+        management
+            .MapDelete("/{slug}", WidgtApi.Delete)
+            .WithName("UndeployWidget")
+            .WithSummary("Removes a widget and its archived versions.");
 
-        management.MapPost("/{slug}/rollback", WidgtApi.Rollback)
-            .WithName("RollbackWidget").WithSummary("Restores an archived version (the newest unless versionId is given).")
+        management
+            .MapPost("/{slug}/rollback", WidgtApi.Rollback)
+            .WithName("RollbackWidget")
+            .WithSummary("Restores an archived version (the newest unless versionId is given).")
             .Produces<WidgetDto>()
             .ProducesProblem(StatusCodes.Status404NotFound);
 

@@ -53,8 +53,10 @@ public sealed class EfWidgetRepository(IDbContextFactory<WidgtDbContext> context
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
 
-        var existing = await WithEverything(db.Widgets.AsTracking()).FirstOrDefaultAsync(w => w.Slug == slug, cancellationToken);
-        if (existing is null) return false;
+        var existing = await WithEverything(db.Widgets.AsTracking())
+            .FirstOrDefaultAsync(w => w.Slug == slug, cancellationToken);
+        if (existing is null)
+            return false;
 
         db.Widgets.Remove(existing);
         await db.SaveChangesAsync(cancellationToken);
@@ -75,22 +77,31 @@ public sealed class EfWidgetRepository(IDbContextFactory<WidgtDbContext> context
             .Include(w => w.Licenses.OrderBy(x => x.Id))
             .Include(w => w.Names.OrderBy(x => x.Id))
             .Include(w => w.Preferences.OrderBy(x => x.Id))
-            .Include(w => w.Features.OrderBy(x => x.Id)).ThenInclude(f => f.Parameters.OrderBy(x => x.Id))
+            .Include(w => w.Features.OrderBy(x => x.Id))
+                .ThenInclude(f => f.Parameters.OrderBy(x => x.Id))
             .AsSplitQuery();
 
     /// <summary>Clears database keys so a manifest object graph can be inserted as new rows.</summary>
     private static void ResetKeys(Widget widget)
     {
         widget.Id = 0;
-        if (widget.Author is not null) widget.Author.Id = 0;
+        if (widget.Author is not null)
+            widget.Author.Id = 0;
 
         IEnumerable<Entity> parts =
         [
-            .. widget.AccessRequests, .. widget.Contents, .. widget.Descriptions, .. widget.Icons,
-            .. widget.Licenses, .. widget.Names, .. widget.Preferences, .. widget.Features,
+            .. widget.AccessRequests,
+            .. widget.Contents,
+            .. widget.Descriptions,
+            .. widget.Icons,
+            .. widget.Licenses,
+            .. widget.Names,
+            .. widget.Preferences,
+            .. widget.Features,
             .. widget.Features.SelectMany(f => f.Parameters),
         ];
 
-        foreach (var part in parts) part.Id = 0;
+        foreach (var part in parts)
+            part.Id = 0;
     }
 }

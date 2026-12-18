@@ -14,18 +14,36 @@ public static class WidgetPackage
 
     /// <summary>The start files looked for, in order, when the manifest does not name one.</summary>
     public static readonly IReadOnlyList<string> DefaultStartFiles =
-        ["index.htm", "index.html", "index.svg", "index.xhtml", "index.xht"];
+    [
+        "index.htm",
+        "index.html",
+        "index.svg",
+        "index.xhtml",
+        "index.xht",
+    ];
 
     /// <summary>
     /// Copies <paramref name="source"/> to <paramref name="destinationFile"/>, failing once more than
     /// <see cref="PackageLimits.MaxPackageBytes"/> bytes have been read.
     /// </summary>
-    public static async Task BufferAsync(Stream source, string destinationFile, PackageLimits limits, CancellationToken cancellationToken)
+    public static async Task BufferAsync(
+        Stream source,
+        string destinationFile,
+        PackageLimits limits,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(limits);
 
-        await using var target = new FileStream(destinationFile, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+        await using var target = new FileStream(
+            destinationFile,
+            FileMode.CreateNew,
+            FileAccess.Write,
+            FileShare.None,
+            81920,
+            useAsync: true
+        );
         await CopyLimitedAsync(source, target, limits.MaxPackageBytes, "The widget package", cancellationToken);
     }
 
@@ -35,8 +53,9 @@ public static class WidgetPackage
     {
         using var archive = OpenArchive(packageFile);
 
-        var manifest = archive.Entries.FirstOrDefault(e => string.Equals(e.FullName, ManifestFileName, StringComparison.OrdinalIgnoreCase))
-            ?? throw new WidgetPackageException("The widget package does not contain a config.xml file at its root.");
+        var manifest = archive.Entries.FirstOrDefault(e =>
+            string.Equals(e.FullName, ManifestFileName, StringComparison.OrdinalIgnoreCase)
+        ) ?? throw new WidgetPackageException("The widget package does not contain a config.xml file at its root.");
 
         if (manifest.Length > limits.MaxManifestBytes)
         {
@@ -51,7 +70,12 @@ public static class WidgetPackage
     /// Unpacks every entry into <paramref name="targetDirectory"/>. Entries that would land outside the directory,
     /// duplicate entries, and packages over the entry count or uncompressed size limits are rejected.
     /// </summary>
-    public static async Task ExtractAsync(string packageFile, string targetDirectory, PackageLimits limits, CancellationToken cancellationToken)
+    public static async Task ExtractAsync(
+        string packageFile,
+        string targetDirectory,
+        PackageLimits limits,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(limits);
 
@@ -59,7 +83,9 @@ public static class WidgetPackage
 
         if (archive.Entries.Count > limits.MaxEntries)
         {
-            throw new PackageTooLargeException($"The widget package has {archive.Entries.Count} entries; the limit is {limits.MaxEntries}.");
+            throw new PackageTooLargeException(
+                $"The widget package has {archive.Entries.Count} entries; the limit is {limits.MaxEntries}."
+            );
         }
 
         Directory.CreateDirectory(targetDirectory);
@@ -86,7 +112,14 @@ public static class WidgetPackage
             FileStream output;
             try
             {
-                output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+                output = new FileStream(
+                    destination,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None,
+                    81920,
+                    useAsync: true
+                );
             }
             catch (IOException) when (File.Exists(destination))
             {
@@ -114,7 +147,13 @@ public static class WidgetPackage
         }
     }
 
-    private static async Task<long> CopyLimitedAsync(Stream source, Stream target, long limit, string what, CancellationToken cancellationToken)
+    private static async Task<long> CopyLimitedAsync(
+        Stream source,
+        Stream target,
+        long limit,
+        string what,
+        CancellationToken cancellationToken
+    )
     {
         var buffer = new byte[81920];
         long total = 0;

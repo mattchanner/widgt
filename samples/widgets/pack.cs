@@ -15,9 +15,15 @@ using System.Text.Json;
 
 var here = Here();
 var sources = Path.Combine(here, "src");
-var names = args.Length > 0
-    ? args
-    : Directory.GetDirectories(sources).Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal).ToArray();
+var names =
+    args.Length > 0
+        ? args
+        : Directory
+            .GetDirectories(sources)
+            .Select(Path.GetFileName)
+            .OfType<string>()
+            .Order(StringComparer.Ordinal)
+            .ToArray();
 
 foreach (var name in names)
 {
@@ -64,17 +70,21 @@ static void BuildFrom(Build build, string staging)
 
         foreach (var command in build.Commands)
         {
-            if (OperatingSystem.IsWindows()) Run("cmd.exe", $"/d /c {command}", checkout);
-            else Run("/bin/sh", $"-c \"{command}\"", checkout);
+            if (OperatingSystem.IsWindows())
+                Run("cmd.exe", $"/d /c {command}", checkout);
+            else
+                Run("/bin/sh", $"-c \"{command}\"", checkout);
         }
 
         Copy(Path.Combine(checkout, build.Output), staging);
-        foreach (var file in build.Include) File.Copy(Path.Combine(checkout, file), Path.Combine(staging, file), overwrite: true);
+        foreach (var file in build.Include)
+            File.Copy(Path.Combine(checkout, file), Path.Combine(staging, file), overwrite: true);
     }
     finally
     {
         // git marks its objects read only, which Directory.Delete refuses on Windows.
-        foreach (var file in Directory.EnumerateFiles(checkout, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
+        foreach (var file in Directory.EnumerateFiles(checkout, "*", SearchOption.AllDirectories))
+            File.SetAttributes(file, FileAttributes.Normal);
         Directory.Delete(checkout, recursive: true);
     }
 }
@@ -85,7 +95,8 @@ static void Run(string fileName, string arguments, string directory)
     using var process = Process.Start(new ProcessStartInfo(fileName, arguments) { WorkingDirectory = directory })
         ?? throw new InvalidOperationException($"Could not start {fileName}.");
     process.WaitForExit();
-    if (process.ExitCode != 0) throw new InvalidOperationException($"{fileName} {arguments} exited with {process.ExitCode}.");
+    if (process.ExitCode != 0)
+        throw new InvalidOperationException($"{fileName} {arguments} exited with {process.ExitCode}.");
 }
 
 static void Copy(string from, string to, string? skip = null)
@@ -93,7 +104,8 @@ static void Copy(string from, string to, string? skip = null)
     foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
     {
         var relative = Path.GetRelativePath(from, file);
-        if (relative == skip) continue;
+        if (relative == skip)
+            continue;
 
         var target = Path.Combine(to, relative);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -104,7 +116,8 @@ static void Copy(string from, string to, string? skip = null)
 static void Zip(string folder, string package)
 {
     var stamp = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-    var files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+    var files = Directory
+        .EnumerateFiles(folder, "*", SearchOption.AllDirectories)
         .Select(f => (Path: f, Entry: Path.GetRelativePath(folder, f).Replace('\\', '/')))
         .OrderBy(f => f.Entry, StringComparer.Ordinal);
 
