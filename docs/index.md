@@ -27,9 +27,11 @@ curl -H "X-Api-Key: $KEY" -F "widget=@clock.wgt" https://widgets.example.com/api
 - [Localization](guide/localization.md): translated names, translated files, and choosing the language in the URL.
 - [Managing widgets](guide/managing-widgets.md): the REST API, API keys, versions, rollback and the .NET client.
 - [Features](guide/features.md): libraries installed once on the server and added to the widgets that ask for them.
+- [Widgets talking to each other](guide/pubsub.md): publish and subscribe between widgets on the same page.
 - [Server side features](guide/server-features.md): sandboxed [Smolt](https://smolt-lang.org/) scripts that answer
   widgets' requests.
-- [Sample widgets](guide/sample-widgets.md): a game, world clocks, Conway's Life and a proverb from the server.
+- [Sample widgets](guide/sample-widgets.md): a game, world clocks, Conway's Life, a pub/sub monitor and a proverb
+  from the server.
 
 ## Run it
 

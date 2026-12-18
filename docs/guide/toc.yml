@@ -16,6 +16,8 @@
     href: embedding.md
   - name: Features
     href: features.md
+  - name: Widgets talking to each other
+    href: pubsub.md
   - name: Server side features
     href: server-features.md
   - name: Configuration
