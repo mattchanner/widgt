@@ -57,7 +57,12 @@ public static class WidgetPackageWriter
         return Directory
             .EnumerateFiles(root, "*", SearchOption.AllDirectories)
             .Select(f => (Path: f, Entry: Path.GetRelativePath(root, f).Replace('\\', '/')))
-            .Where(f => f.Entry != BuildRecipeFileName && !f.Entry.Split('/').Any(part => part.StartsWith('.')))
+            .Where(f =>
+                f.Entry != BuildRecipeFileName
+                && !f.Entry.Split('/').Any(part => part.StartsWith('.'))
+                // A package written into the folder it packs (widgt pack .) is not part of the widget.
+                && !(!f.Entry.Contains('/') && f.Entry.EndsWith(".wgt", StringComparison.OrdinalIgnoreCase))
+            )
             .OrderBy(f => f.Entry, StringComparer.Ordinal);
     }
 }

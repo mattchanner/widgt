@@ -19,7 +19,11 @@ internal static class Program
         Func<Uri, HttpClient>? httpClients = null
     )
     {
-        httpClients ??= server => new HttpClient { BaseAddress = server };
+        // Redirects are reported, not followed: following one would send the API key wherever it points.
+        httpClients ??= server => new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false })
+        {
+            BaseAddress = server,
+        };
         var root = new RootCommand("Create, check, pack and deploy W3C widgets for a Widgt server.")
         {
             ValidateCommand.Create(),
