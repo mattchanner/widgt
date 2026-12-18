@@ -11,6 +11,14 @@ updates:
         patterns: ["xunit*", "Microsoft.Testing.*"]
       opentelemetry:
         patterns: ["OpenTelemetry*"]
+    ignore:
+      # 11.x of these needs .NET 11; the projects target .NET 10. Take majors with the SDK move, not from Dependabot.
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.EntityFrameworkCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
