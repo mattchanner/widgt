@@ -51,6 +51,88 @@
     return url;
   }
 
+  // The scripts this file came from: the SignalR client is served next to it.
+  const scriptUrl = document.currentScript && document.currentScript.src;
+
+  // Connected elements, so the broker can reach frames inside their shadow roots.
+  const elements = new Set();
+
+  // One broker per document, created now, before any widget frame can load. The page can use it too.
+  const broker = window.WidgtPubSub
+    ? window.WidgtPubSub.createBroker({
+        frames: () => [
+          ...document.querySelectorAll("iframe"),
+          ...Array.from(elements, (element) => element.frame).filter(Boolean),
+        ],
+      })
+    : null;
+  window.WidgtHost = Object.freeze({ broker });
+
+  const deployed = Symbol("deployed");
+  const undeployed = Symbol("undeployed");
+  const connected = Symbol("connected");
+
+  let signalRLoading = null;
+  function loadSignalR(base) {
+    if (window.signalR) return Promise.resolve();
+    if (!signalRLoading) {
+      signalRLoading = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = scriptUrl ? new URL("signalr.min.js", scriptUrl).toString() : new URL("widgt/_host/signalr.min.js", base).toString();
+        script.onload = () => resolve();
+        script.onerror = () => {
+          signalRLoading = null;
+          reject(new Error("The SignalR client could not be loaded."));
+        };
+        document.head.append(script);
+      });
+    }
+    return signalRLoading;
+  }
+
+  // One hub connection per server, shared by its elements and stopped when the last one leaves.
+  const hubs = new Map();
+
+  function join(element, base) {
+    const key = base.href;
+    let hub = hubs.get(key);
+    if (!hub) {
+      hub = { elements: new Set(), connection: null };
+      hubs.set(key, hub);
+      hub.ready = loadSignalR(base).then(() => {
+        if (hubs.get(key) !== hub) return;
+        const connection = new window.signalR.HubConnectionBuilder()
+          .withUrl(new URL("hubs/widgt", base).toString())
+          .withAutomaticReconnect()
+          .build();
+        connection.on("WidgetDeployed", (widgetId, slug) => hub.elements.forEach((e) => e[deployed](slug)));
+        connection.on("WidgetUndeployed", (widgetId, slug) => hub.elements.forEach((e) => e[undeployed](slug)));
+        hub.connection = connection;
+        return connection.start();
+      });
+    }
+    hub.elements.add(element);
+    hub.ready
+      .then(() => {
+        if (hub.elements.has(element)) element[connected]();
+      })
+      .catch(() => {
+        // No live updates; the widget still works. Reloading the page tries again.
+        if (hubs.get(key) === hub) hubs.delete(key);
+      });
+    return key;
+  }
+
+  function leave(element, key) {
+    const hub = key && hubs.get(key);
+    if (!hub) return;
+    hub.elements.delete(element);
+    if (hub.elements.size === 0) {
+      hubs.delete(key);
+      hub.connection?.stop();
+    }
+  }
+
   function positive(value) {
     const number = Number(value);
     return value != null && value !== "" && Number.isFinite(number) && number > 0 ? number : null;
@@ -67,6 +149,8 @@
     #widget = null;
     // Bumped on every load and disconnect, so a slow answer for an old slug or server is ignored.
     #generation = 0;
+    #hub = null;
+    #live = false;
 
     constructor() {
       super();
@@ -89,12 +173,43 @@
       return this.#frame;
     }
 
+    /** True once the element is listening for redeployments. */
+    get liveConnected() {
+      return this.#live;
+    }
+
     connectedCallback() {
+      elements.add(this);
       this.#load();
     }
 
     disconnectedCallback() {
       this.#generation++;
+      elements.delete(this);
+      this.#leave();
+    }
+
+    #leave() {
+      leave(this, this.#hub);
+      this.#hub = null;
+      this.#live = false;
+    }
+
+    [connected]() {
+      this.#live = true;
+    }
+
+    [deployed](slug) {
+      if (this.#widget && this.#widget.slug === slug) this.#load(true);
+    }
+
+    [undeployed](slug) {
+      if (!this.#widget || this.#widget.slug !== slug) return;
+      const widget = this.#widget;
+      this.#generation++;
+      this.#widget = null;
+      this.#showNote("This widget was removed.");
+      this.#emit("widgt-removed", { widget });
     }
 
     attributeChangedCallback(name, oldValue, newValue) {
@@ -103,7 +218,7 @@
         this.#applySize();
       } else if (name === "sandbox") {
         if (this.#frame) this.#load();
-      } else if (name !== "live") {
+      } else {
         this.#load();
       }
     }
@@ -141,7 +256,7 @@
       this.#emit("widgt-error", { widget: null, message });
     }
 
-    async #load() {
+    async #load(updated = false) {
       const generation = ++this.#generation;
       const server = this.getAttribute("server");
       const slug = this.getAttribute("slug");
@@ -183,10 +298,19 @@
 
       const widget = await response.json();
       if (generation !== this.#generation) return;
-      this.#show(widget, base);
+      this.#show(widget, base, updated);
+      this.#listen(base);
     }
 
-    #show(widget, base) {
+    // Joins the server's hub, unless live="false", leaving any other server's.
+    #listen(base) {
+      const wanted = this.getAttribute("live") !== "false" ? base.href : null;
+      if (wanted === this.#hub) return;
+      this.#leave();
+      if (wanted) this.#hub = join(this, base);
+    }
+
+    #show(widget, base, updated) {
       this.#widget = widget;
       this.#applySize();
       this.#root.querySelector(".note")?.remove();
@@ -201,8 +325,15 @@
       frame.dataset.widgt = widget.slug;
       frame.setAttribute("sandbox", this.getAttribute("sandbox") ?? defaultSandbox);
       frame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
-      frame.addEventListener("load", () => this.#emit("widgt-load", { widget: this.#widget }));
-      frame.src = frameUrl(widget, base, this.getAttribute("lang")).toString();
+      let first = true;
+      frame.addEventListener("load", () => {
+        this.#emit(updated && first ? "widgt-updated" : "widgt-load", { widget: this.#widget });
+        first = false;
+      });
+      const url = frameUrl(widget, base, this.getAttribute("lang"));
+      // A new query after a redeploy, so the browser fetches the new files rather than cached ones.
+      if (updated) url.searchParams.set("v", widget.deployedAt || String(Date.now()));
+      frame.src = url.toString();
 
       this.#frame?.remove();
       this.#frame = frame;

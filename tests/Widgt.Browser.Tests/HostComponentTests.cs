@@ -111,4 +111,88 @@ public class HostComponentTests(LiveServer server, BrowserFixture browser)
         await Expect(Frame(page))
             .ToHaveAttributeAsync("src", new System.Text.RegularExpressions.Regex($"/{proverbs}/"));
     }
+
+    private async Task<string> DeployPageAsync(string id, string body)
+    {
+        var path = Path.Combine(server.HostPagesDirectory, Guid.NewGuid().ToString("n") + ".wgt");
+        await using (var file = File.Create(path))
+            await Widgt.Tests.TestPackages.Simple(id, body: body).CopyToAsync(file);
+        return await server.DeployAsync(path);
+    }
+
+    [Fact]
+    public async Task Reloads_when_the_widget_is_redeployed()
+    {
+        var slug = await DeployPageAsync("http://e/host-reload", "<p>first</p>");
+        var page = await HostAsync(Tag(slug));
+        await WaitForEventAsync(page, "widgt-load");
+        await page.WaitForFunctionAsync("document.querySelector('widgt-widget').liveConnected === true");
+
+        await DeployPageAsync("http://e/host-reload", "<p>second</p>");
+
+        await WaitForEventAsync(page, "widgt-updated");
+        await Expect(Frame(page)).ToHaveAttributeAsync("src", new System.Text.RegularExpressions.Regex("[?&]v="));
+        await Expect(page.Locator("widgt-widget").FrameLocator("iframe").Locator("p")).ToHaveTextAsync("second");
+    }
+
+    [Fact]
+    public async Task Shows_a_note_when_the_widget_is_removed()
+    {
+        var slug = await DeployPageAsync("http://e/host-removed", "<p>here</p>");
+        var page = await HostAsync(Tag(slug));
+        await WaitForEventAsync(page, "widgt-load");
+        await page.WaitForFunctionAsync("document.querySelector('widgt-widget').liveConnected === true");
+
+        using (var http = new HttpClient { BaseAddress = server.BaseAddress })
+            (await http.DeleteAsync($"api/widgt/{slug}")).EnsureSuccessStatusCode();
+
+        await WaitForEventAsync(page, "widgt-removed");
+        await Expect(page.Locator("widgt-widget")).ToContainTextAsync("This widget was removed");
+        await Expect(Frame(page)).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    public async Task Live_false_does_not_reload()
+    {
+        var slug = await DeployPageAsync("http://e/host-still", "<p>first</p>");
+        var page = await HostAsync(Tag(slug, """live="false" """));
+        await WaitForEventAsync(page, "widgt-load");
+
+        // A live element on the same page proves the event arrived.
+        await page.EvaluateAsync(
+            $$"""
+            () => {
+              const other = document.createElement("widgt-widget");
+              other.setAttribute("server", {{System.Text.Json.JsonSerializer.Serialize(
+                server.BaseAddress.ToString()
+            )}});
+              other.setAttribute("slug", {{System.Text.Json.JsonSerializer.Serialize(slug)}});
+              other.id = "live";
+              document.body.append(other);
+            }
+            """
+        );
+        await page.WaitForFunctionAsync("document.getElementById('live').liveConnected === true");
+        await DeployPageAsync("http://e/host-still", "<p>second</p>");
+        await Expect(page.Locator("#live").FrameLocator("iframe").Locator("p")).ToHaveTextAsync("second");
+
+        await Expect(page.Locator("widgt-widget").First.FrameLocator("iframe").Locator("p")).ToHaveTextAsync("first");
+        await Expect(Frame(page)).Not.ToHaveAttributeAsync("src", new System.Text.RegularExpressions.Regex("[?&]v="));
+    }
+
+    [Fact]
+    public async Task Widgets_in_components_can_message_each_other()
+    {
+        var life = await server.DeployAsync(Samples.Path("life"));
+        var messages = await server.DeployAsync(Samples.Path("messages"));
+        var page = await HostAsync(Tag(life) + Tag(messages, """width="400" height="420" """));
+
+        var lifeFrame = page.Locator("widgt-widget").Nth(0).FrameLocator("iframe");
+        var log = page.Locator("widgt-widget").Nth(1).FrameLocator("iframe").Locator("#log li");
+        await Expect(lifeFrame.Locator("#random")).ToBeVisibleAsync();
+        await page.WaitForTimeoutAsync(500);
+        await lifeFrame.Locator("#random").ClickAsync();
+
+        await Expect(log.Last).ToContainTextAsync("life.state");
+    }
 }
