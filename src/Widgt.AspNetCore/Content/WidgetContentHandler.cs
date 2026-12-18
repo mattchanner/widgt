@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Widgt.AspNetCore.Scripting;
+using Widgt.AspNetCore.Security;
 using Widgt.Core;
 using Widgt.Core.Deployment;
 using Widgt.Core.Features;
@@ -59,10 +60,12 @@ internal sealed partial class WidgetContentHandler(
         if (file is null)
             return TypedResults.NotFound();
 
+        var settings = security.CurrentValue;
+        var accessPolicy = settings.EnforceAccessRequests ? AccessPolicy.Build(widget.Widget.AccessRequests) : null;
         return StaticFileResults.File(
             context,
             file,
-            security.CurrentValue.WidgetContentSecurityPolicy,
+            [settings.WidgetContentSecurityPolicy, accessPolicy],
             variesByLanguage: true
         );
     }
