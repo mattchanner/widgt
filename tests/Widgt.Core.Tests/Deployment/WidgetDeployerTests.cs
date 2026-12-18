@@ -37,8 +37,7 @@ internal sealed class RecordingListener : IWidgetLifecycleListener
     }
 }
 
-[TestFixture]
-public class WidgetDeployerTests
+public class WidgetDeployerTests : IDisposable
 {
     private string root = null!;
     private WidgtOptions settings = null!;
@@ -50,8 +49,7 @@ public class WidgetDeployerTests
 
     private string DeployRoot => settings.DeployDirectory;
 
-    [SetUp]
-    public void SetUp()
+    public WidgetDeployerTests()
     {
         root = TestPackages.TempDirectory();
         settings = new WidgtOptions
@@ -73,84 +71,81 @@ public class WidgetDeployerTests
         deployer = new WidgetDeployer(store, registry, repository, injector, [listener], options, NullLogger<WidgetDeployer>.Instance, new SteppingClock());
     }
 
-    [TearDown]
-    public void TearDown() => TestPackages.DeleteDirectory(root);
+    public void Dispose() => TestPackages.DeleteDirectory(root);
 
     private static FileStream Sample(string name) =>
-        File.OpenRead(Path.Combine(TestContext.CurrentContext.TestDirectory, "Widgets", name + ".wgt"));
+        File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Widgets", name + ".wgt"));
 
     private string StagingContents() =>
         Directory.Exists(Path.Combine(DeployRoot, ".staging"))
             ? string.Join(",", Directory.EnumerateFileSystemEntries(Path.Combine(DeployRoot, ".staging")))
             : string.Empty;
 
-    [Test]
+    [Fact]
     public async Task Deploys_a_valid_widget()
     {
         await using var package = Sample("helloworld");
         var result = await deployer.DeployAsync(package);
 
-        Assert.Multiple(async () =>
-        {
-            Assert.That(result.Widget.Slug, Is.EqualTo("ewb-idbs-com-widgets-helloworld"));
-            Assert.That(result.Widget.RootDirectory, Is.EqualTo(Path.Combine(DeployRoot, result.Widget.Slug)));
-            Assert.That(File.Exists(Path.Combine(result.Widget.RootDirectory, "index.html")), Is.True);
-            Assert.That(registry.TryGet(result.Widget.Slug, out _), Is.True);
-            Assert.That(await repository.FindBySlugAsync(result.Widget.Slug), Is.Not.Null);
-            Assert.That(listener.Events, Is.EqualTo(new[] { "deployed:ewb-idbs-com-widgets-helloworld" }));
-            Assert.That(result.ReplacedVersionId, Is.Null);
-            Assert.That(StagingContents(), Is.Empty);
-        });
+        Assert.Equal("ewb-idbs-com-widgets-helloworld", result.Widget.Slug);
+        Assert.Equal(Path.Combine(DeployRoot, result.Widget.Slug), result.Widget.RootDirectory);
+        Assert.True(File.Exists(Path.Combine(result.Widget.RootDirectory, "index.html")));
+        Assert.True(registry.TryGet(result.Widget.Slug, out _));
+        Assert.NotNull(await repository.FindBySlugAsync(result.Widget.Slug));
+        Assert.Equal(new[] { "deployed:ewb-idbs-com-widgets-helloworld" }, listener.Events);
+        Assert.Null(result.ReplacedVersionId);
+        Assert.Empty(StagingContents());
     }
 
-    [Test]
+    [Fact]
     public async Task Unpacks_sub_directories()
     {
         await using var package = Sample("subdirs");
         var result = await deployer.DeployAsync(package);
-        Assert.That(File.Exists(Path.Combine(result.Widget.RootDirectory, "scripts", "script.js")), Is.True);
+        Assert.True(File.Exists(Path.Combine(result.Widget.RootDirectory, "scripts", "script.js")));
     }
 
-    [Test]
+    [Fact]
     public async Task Infers_the_start_file_when_the_manifest_names_none()
     {
         // todo.wgt requires this feature; per the specification it cannot be deployed without it.
         WriteFeature("http://wave.google.com", string.Empty);
         await using var package = Sample("todo");
         var result = await deployer.DeployAsync(package);
-        Assert.That(result.Widget.Widget.Contents.Single().Src, Is.EqualTo("index.html"));
+        Assert.Equal("index.html", result.Widget.Widget.Contents.Single().Src);
     }
 
-    [Test]
-    public void Rejects_a_widget_without_any_start_file()
+    [Fact]
+    public async Task Rejects_a_widget_without_any_start_file()
     {
         using var package = TestPackages.Create(new Dictionary<string, string> { ["config.xml"] = TestPackages.Manifest("http://e/w") });
 
-        Assert.That(async () => await deployer.DeployAsync(package), Throws.InstanceOf<WidgetPackageException>());
-        Assert.That(Directory.Exists(Path.Combine(DeployRoot, "e-w")), Is.False);
-        Assert.That(StagingContents(), Is.Empty);
+        await Assert.ThrowsAnyAsync<WidgetPackageException>(() => deployer.DeployAsync(package));
+        Assert.False(Directory.Exists(Path.Combine(DeployRoot, "e-w")));
+        Assert.Empty(StagingContents());
     }
 
-    [Test]
+    [Fact]
     public async Task Rejects_a_named_start_file_that_is_missing()
     {
         using var package = TestPackages.Simple("http://e/w", "<content src=\"missing.html\"/>");
 
         var ex = await Assert.ThrowsAsync<WidgetPackageException>(async () => await deployer.DeployAsync(package));
-        Assert.That(ex!.Errors, Has.Some.Contains("missing.html"));
+        Assert.Contains(ex!.Errors, item => item.Contains("missing.html"));
     }
 
-    [TestCase("C:/Users")]
-    [TestCase("/")]
-    [TestCase("not an iri")]
-    [TestCase("")]
-    public void Rejects_ids_that_are_not_iris(string id)
+    [Theory]
+    [InlineData("C:/Users")]
+    [InlineData("/")]
+    [InlineData("not an iri")]
+    [InlineData("")]
+    public async Task Rejects_ids_that_are_not_iris(string id)
     {
         using var package = TestPackages.Simple(id);
-        Assert.That(async () => await deployer.DeployAsync(package), Throws.InstanceOf<WidgetPackageException>());
+        await Assert.ThrowsAnyAsync<WidgetPackageException>(() => deployer.DeployAsync(package));
     }
 
-    [Test]
+    [Fact]
     public async Task An_id_naming_a_real_directory_never_touches_that_directory()
     {
         // The old code turned ids into paths, so an id naming an existing directory got it deleted on redeploy.
@@ -163,15 +158,15 @@ public class WidgetDeployerTests
         {
             using var package = TestPackages.Simple(id);
             var result = await deployer.DeployAsync(package);
-            Assert.That(result.Widget.RootDirectory, Does.StartWith(DeployRoot));
+            Assert.StartsWith(DeployRoot, result.Widget.RootDirectory);
         }
 
         await deployer.UndeployAsync(WidgetIdentifier.CreateSlug(id));
 
-        Assert.That(File.ReadAllText(Path.Combine(sentinel, "keep.txt")), Is.EqualTo("keep"));
+        Assert.Equal("keep", File.ReadAllText(Path.Combine(sentinel, "keep.txt")));
     }
 
-    [Test]
+    [Fact]
     public async Task A_rejected_redeploy_leaves_the_previous_version_untouched()
     {
         using (var v1 = TestPackages.Simple("http://e/w", body: "one"))
@@ -180,19 +175,16 @@ public class WidgetDeployerTests
         }
 
         using var broken = TestPackages.Simple("http://e/w", "<content src=\"missing.html\"/>", version: "2.0");
-        Assert.That(async () => await deployer.DeployAsync(broken), Throws.InstanceOf<WidgetPackageException>());
+        await Assert.ThrowsAnyAsync<WidgetPackageException>(() => deployer.DeployAsync(broken));
 
-        Assert.Multiple(async () =>
-        {
-            Assert.That(registry.TryGet("e-w", out var live), Is.True);
-            Assert.That(live.Widget.Version, Is.EqualTo("1.0"));
-            Assert.That(File.ReadAllText(Path.Combine(live.RootDirectory, "index.html")), Is.EqualTo("one"));
-            Assert.That((await repository.FindBySlugAsync("e-w"))!.Version, Is.EqualTo("1.0"));
-            Assert.That(deployer.GetVersions("e-w"), Is.Empty);
-        });
+        Assert.True(registry.TryGet("e-w", out var live));
+        Assert.Equal("1.0", live.Widget.Version);
+        Assert.Equal("one", File.ReadAllText(Path.Combine(live.RootDirectory, "index.html")));
+        Assert.Equal("1.0", (await repository.FindBySlugAsync("e-w"))!.Version);
+        Assert.Empty(deployer.GetVersions("e-w"));
     }
 
-    [Test]
+    [Fact]
     public async Task Redeploying_archives_the_previous_version_and_rollback_restores_it()
     {
         using (var v1 = TestPackages.Simple("http://e/w", version: "1.0", body: "one"))
@@ -206,24 +198,21 @@ public class WidgetDeployerTests
             second = await deployer.DeployAsync(v2);
         }
 
-        Assert.That(second.ReplacedVersionId, Is.Not.Null);
-        Assert.That(deployer.GetVersions("e-w").Select(v => v.Version), Is.EqualTo(new[] { "1.0" }));
+        Assert.NotNull(second.ReplacedVersionId);
+        Assert.Equal(new[] { "1.0" }, deployer.GetVersions("e-w").Select(v => v.Version));
 
         var restored = await deployer.RollbackAsync("e-w");
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(restored!.Widget.Version, Is.EqualTo("1.0"));
-            Assert.That(File.ReadAllText(Path.Combine(restored.RootDirectory, "index.html")), Is.EqualTo("one"));
-            Assert.That(registry.TryGet("e-w", out var live) && live.Widget.Version == "1.0", Is.True);
+        Assert.Equal("1.0", restored!.Widget.Version);
+        Assert.Equal("one", File.ReadAllText(Path.Combine(restored.RootDirectory, "index.html")));
+        Assert.True(registry.TryGet("e-w", out var live) && live.Widget.Version == "1.0");
 
-            // The version that was rolled back is itself archived, so the rollback can be undone.
-            Assert.That(deployer.GetVersions("e-w").Select(v => v.Version), Is.EquivalentTo(new[] { "1.0", "2.0" }));
-            Assert.That(listener.Events, Is.EqualTo(new[] { "deployed:e-w", "deployed:e-w", "deployed:e-w" }));
-        });
+        // The version that was rolled back is itself archived, so the rollback can be undone.
+        Assert.Equivalent(new[] { "1.0", "2.0" }, deployer.GetVersions("e-w").Select(v => v.Version));
+        Assert.Equal(new[] { "deployed:e-w", "deployed:e-w", "deployed:e-w" }, listener.Events);
     }
 
-    [Test]
+    [Fact]
     public async Task Keeps_only_the_configured_number_of_versions()
     {
         foreach (var version in new[] { "1", "2", "3", "4" })
@@ -232,25 +221,22 @@ public class WidgetDeployerTests
             await deployer.DeployAsync(package);
         }
 
-        Assert.That(deployer.GetVersions("e-w").Select(v => v.Version), Is.EqualTo(new[] { "3", "2" }));
+        Assert.Equal(new[] { "3", "2" }, deployer.GetVersions("e-w").Select(v => v.Version));
     }
 
-    [Test]
+    [Fact]
     public async Task Rollback_returns_null_when_there_is_nothing_to_restore()
     {
         using var package = TestPackages.Simple("http://e/w");
         await deployer.DeployAsync(package);
 
-        Assert.Multiple(async () =>
-        {
-            Assert.That(await deployer.RollbackAsync("e-w"), Is.Null);
-            Assert.That(await deployer.RollbackAsync("e-w", "20990101T000000000Z"), Is.Null);
-            Assert.That(await deployer.RollbackAsync("e-w", "../../x"), Is.Null);
-            Assert.That(await deployer.RollbackAsync("unknown"), Is.Null);
-        });
+        Assert.Null(await deployer.RollbackAsync("e-w"));
+        Assert.Null(await deployer.RollbackAsync("e-w", "20990101T000000000Z"));
+        Assert.Null(await deployer.RollbackAsync("e-w", "../../x"));
+        Assert.Null(await deployer.RollbackAsync("unknown"));
     }
 
-    [Test]
+    [Fact]
     public async Task Undeploy_removes_files_versions_and_record()
     {
         for (var i = 0; i < 2; i++)
@@ -259,25 +245,23 @@ public class WidgetDeployerTests
             await deployer.DeployAsync(package);
         }
 
-        Assert.That(await deployer.UndeployAsync("e-w"), Is.True);
+        Assert.True(await deployer.UndeployAsync("e-w"));
 
-        Assert.Multiple(async () =>
-        {
-            Assert.That(Directory.Exists(Path.Combine(DeployRoot, "e-w")), Is.False);
-            Assert.That(Directory.Exists(Path.Combine(DeployRoot, ".versions", "e-w")), Is.False);
-            Assert.That(registry.GetAll(), Is.Empty);
-            Assert.That(await repository.GetAllAsync(), Is.Empty);
-            Assert.That(listener.Events.Last(), Is.EqualTo("undeployed:e-w"));
-        });
+        Assert.False(Directory.Exists(Path.Combine(DeployRoot, "e-w")));
+        Assert.False(Directory.Exists(Path.Combine(DeployRoot, ".versions", "e-w")));
+        Assert.Empty(registry.GetAll());
+        Assert.Empty(await repository.GetAllAsync());
+        Assert.Equal("undeployed:e-w", listener.Events.Last());
     }
 
-    [TestCase("unknown")]
-    [TestCase("../deploy")]
-    [TestCase("")]
+    [Theory]
+    [InlineData("unknown")]
+    [InlineData("../deploy")]
+    [InlineData("")]
     public async Task Undeploy_returns_false_for_unknown_or_invalid_slugs(string slug) =>
-        Assert.That(await deployer.UndeployAsync(slug), Is.False);
+        Assert.False(await deployer.UndeployAsync(slug));
 
-    [Test]
+    [Fact]
     public async Task Rejects_a_different_widget_that_maps_to_the_same_slug()
     {
         using (var first = TestPackages.Simple("http://example.com/a.b", body: "first"))
@@ -286,28 +270,28 @@ public class WidgetDeployerTests
         }
 
         using var second = TestPackages.Simple("http://example.com/a-b");
-        Assert.That(async () => await deployer.DeployAsync(second), Throws.InstanceOf<WidgetConflictException>());
-        Assert.That(registry.TryGet("example-com-a-b", out var live) && live.Widget.WidgetId == "http://example.com/a.b", Is.True);
+        await Assert.ThrowsAnyAsync<WidgetConflictException>(() => deployer.DeployAsync(second));
+        Assert.True(registry.TryGet("example-com-a-b", out var live) && live.Widget.WidgetId == "http://example.com/a.b");
     }
 
-    [Test]
+    [Fact]
     public async Task Rejects_a_widget_requiring_a_missing_feature()
     {
         using var package = TestPackages.Simple("http://e/w", "<feature name=\"http://example.com/camera\"/>");
 
         var ex = await Assert.ThrowsAsync<WidgetPackageException>(async () => await deployer.DeployAsync(package));
-        Assert.That(ex!.Errors, Has.Some.Contains("http://example.com/camera"));
+        Assert.Contains(ex!.Errors, item => item.Contains("http://example.com/camera"));
     }
 
-    [Test]
+    [Fact]
     public async Task Warns_about_a_missing_optional_feature()
     {
         using var package = TestPackages.Simple("http://e/w", "<feature name=\"http://example.com/camera\" required=\"false\"/>");
         var result = await deployer.DeployAsync(package);
-        Assert.That(result.Warnings, Has.Some.Contains("http://example.com/camera"));
+        Assert.Contains(result.Warnings, item => item.Contains("http://example.com/camera"));
     }
 
-    [Test]
+    [Fact]
     public async Task Injects_features_in_request_order_into_every_start_file()
     {
         WriteFeature("first", "<script src=\"a.js\"/>");
@@ -329,18 +313,15 @@ public class WidgetDeployerTests
             var b = html.IndexOf("file=b.js", StringComparison.Ordinal);
             var c = html.IndexOf("file=c.css", StringComparison.Ordinal);
 
-            Assert.Multiple(() =>
-            {
-                Assert.That(a, Is.GreaterThan(0), file);
-                Assert.That(b, Is.GreaterThan(a), file);
-                Assert.That(c, Is.GreaterThan(b), file);
-                Assert.That(html, Does.Contain("featureId=http%3A%2F%2Fexample.com%2Fsecond"), file);
-                Assert.That(html, Does.Contain("<body>hello</body>"), file);
-            });
+            Assert.True(a > 0, file);
+            Assert.True(b > a, file);
+            Assert.True(c > b, file);
+            Assert.Contains("featureId=http%3A%2F%2Fexample.com%2Fsecond", html);
+            Assert.Contains("<body>hello</body>", html);
         }
     }
 
-    [Test]
+    [Fact]
     public async Task A_failing_listener_does_not_fail_the_deployment()
     {
         listener.Throw = true;
@@ -348,10 +329,10 @@ public class WidgetDeployerTests
 
         var result = await deployer.DeployAsync(package);
 
-        Assert.That(registry.TryGet(result.Widget.Slug, out _), Is.True);
+        Assert.True(registry.TryGet(result.Widget.Slug, out _));
     }
 
-    [Test]
+    [Fact]
     public async Task Registry_initialisation_skips_widgets_whose_files_are_missing()
     {
         await repository.UpsertAsync(new Widget { WidgetId = "http://e/gone", Slug = "e-gone" });
@@ -362,7 +343,7 @@ public class WidgetDeployerTests
 
         await registry.InitializeAsync();
 
-        Assert.That(registry.GetAll().Select(w => w.Slug), Is.EqualTo(new[] { "e-w" }));
+        Assert.Equal(new[] { "e-w" }, registry.GetAll().Select(w => w.Slug));
     }
 
     private void WriteFeature(string id, string includes)
