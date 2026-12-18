@@ -63,7 +63,7 @@ The root element must be `widget` in the `http://www.w3.org/ns/widgets` namespac
 | `content` | The start file. When there's none, Widgt uses the first of `index.htm`, `index.html`, `index.svg`, `index.xhtml` and `index.xht` that exists at the root. |
 | `feature` | A [feature](features.md) the widget needs. `required="false"` makes it optional. |
 | `preference` | A name and value stored with the widget. |
-| `access` | A network origin the widget asks to reach. Stored, not enforced. |
+| `access` | An outside origin the widget uses, such as `https://api.example.com`. Declare every one: servers that [limit where widgets connect](hosting-untrusted-widgets.md#limit-where-widgets-connect) block the rest. |
 
 The manifest may not use a DTD, and it may be at most 1 MiB.
 

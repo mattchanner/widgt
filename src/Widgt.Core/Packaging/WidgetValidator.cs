@@ -79,6 +79,16 @@ public static class WidgetValidator
             }
         }
 
+        foreach (var access in widget.AccessRequests)
+        {
+            if (access.Origin.Trim() != "*" && !OriginNormalizer.TryNormalize(access.Origin, out _))
+            {
+                report.Warnings.Add(
+                    $"<access origin=\"{access.Origin}\"> is not an origin (scheme://host[:port]) and is ignored."
+                );
+            }
+        }
+
         if (!string.IsNullOrEmpty(widget.DefaultLocale) && !LocaleName.TryParse(widget.DefaultLocale, out _))
         {
             report.Warnings.Add($"The defaultlocale \"{widget.DefaultLocale}\" is not a well formed language tag.");
