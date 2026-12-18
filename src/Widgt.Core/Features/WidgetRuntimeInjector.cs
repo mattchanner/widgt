@@ -116,9 +116,18 @@ public static class WidgetRuntimeInjector
 
         head = document.CreateElement("head");
         if (html is not null)
+        {
             html.PrependChild(head);
+            return head;
+        }
+
+        // No <html> either: go in front of the first element, after any doctype and leading comments, so a page that
+        // starts with <!DOCTYPE html> stays in standards mode.
+        var firstElement = document.DocumentNode.ChildNodes.FirstOrDefault(n => n.NodeType == HtmlNodeType.Element);
+        if (firstElement is not null)
+            document.DocumentNode.InsertBefore(head, firstElement);
         else
-            document.DocumentNode.PrependChild(head);
+            document.DocumentNode.AppendChild(head);
         return head;
     }
 }

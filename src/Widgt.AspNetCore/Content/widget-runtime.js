@@ -29,19 +29,38 @@
   });
 
   var storageKey = "widgt:" + (meta.slug || "") + ":preferences";
-  var overrides = Object.create(null);
   var storage = null;
   try {
     storage = window.localStorage;
-    var saved = JSON.parse(storage.getItem(storageKey) || "{}");
-    Object.keys(saved).forEach(function (name) {
-      if (!readOnly[name]) overrides[name] = String(saved[name]);
-    });
+    storage.getItem(storageKey);
   } catch (e) {
     storage = null;
   }
 
-  function save() {
+  // The saved changes, without read only names. Anything unreadable counts as nothing saved.
+  function load() {
+    var result = Object.create(null);
+    if (!storage) return result;
+    try {
+      var saved = JSON.parse(storage.getItem(storageKey) || "{}");
+      if (saved && typeof saved === "object" && !Array.isArray(saved)) {
+        Object.keys(saved).forEach(function (name) {
+          if (!readOnly[name]) result[name] = String(saved[name]);
+        });
+      }
+    } catch (e) {
+      // Not JSON: start again.
+    }
+    return result;
+  }
+
+  var overrides = load();
+
+  // Applies one change on top of what is saved now, so other copies of this widget (in other frames or tabs) keep
+  // their changes. Without storage, the change lasts as long as the page.
+  function change(apply) {
+    if (storage) overrides = load();
+    apply(overrides);
     if (!storage) return;
     try {
       storage.setItem(storageKey, JSON.stringify(overrides));
@@ -49,6 +68,11 @@
       // Quota or a storage that has gone away: keep the value in memory for this page.
     }
   }
+
+  // Another copy changed something: show it here too.
+  window.addEventListener("storage", function (event) {
+    if (event.key === storageKey || event.key === null) overrides = load();
+  });
 
   function names() {
     var all = order.slice();
@@ -78,19 +102,25 @@
     setItem: function (name, value) {
       name = String(name);
       if (readOnly[name]) refuse(name);
-      overrides[name] = String(value);
-      save();
+      value = String(value);
+      change(function (o) {
+        o[name] = value;
+      });
     },
     removeItem: function (name) {
       name = String(name);
       if (readOnly[name]) refuse(name);
-      delete overrides[name];
-      save();
+      change(function (o) {
+        delete o[name];
+      });
     },
     clear: function () {
       // Read only preferences are never overridden, so clearing the overrides keeps them.
-      overrides = Object.create(null);
-      save();
+      change(function (o) {
+        Object.keys(o).forEach(function (name) {
+          delete o[name];
+        });
+      });
     },
   };
 

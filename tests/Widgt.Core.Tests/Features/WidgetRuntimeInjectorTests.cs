@@ -160,4 +160,69 @@ public sealed class WidgetRuntimeInjectorTests : IDisposable
         Assert.Equal("Horloge mondiale", Read(french).Name);
         Assert.Equal("example-org-clock", Read(french).Slug);
     }
+
+    private ValidationReport InjectStartFile(string name, byte[] content)
+    {
+        File.WriteAllBytes(Path.Combine(root, name), content);
+        var widget = Clock();
+        widget.Slug = "example-org-clock";
+        widget.Contents.Add(new Content { Widget = widget, Src = name });
+        var options = Options.Create(new WidgtOptions { FeatureDirectory = root });
+        var injector = new FeatureInjector(
+            new FolderFeatureCatalog(options, NullLogger<FolderFeatureCatalog>.Instance),
+            options,
+            NullLogger<FeatureInjector>.Instance
+        );
+        return injector.Inject(widget, root);
+    }
+
+    [Fact]
+    public void A_page_without_html_or_head_keeps_its_doctype_first()
+    {
+        InjectStartFile("index.html", "<!DOCTYPE html>\n<meta charset=utf-8><title>T</title><p>Hi"u8.ToArray());
+
+        var html = File.ReadAllText(Path.Combine(root, "index.html"));
+        Assert.StartsWith("<!DOCTYPE html>", html.TrimStart('\uFEFF'));
+        Assert.Contains(WidgetRuntimeInjector.MetadataElementId, html);
+    }
+
+    [Fact]
+    public void A_page_that_is_not_utf8_is_left_alone_with_a_warning()
+    {
+        var latin1 = System.Text.Encoding.Latin1.GetBytes(
+            "<html><head><meta charset=\"windows-1252\"></head><body>caf\u00e9</body></html>"
+        );
+
+        var report = InjectStartFile("index.html", latin1);
+
+        Assert.Equal(latin1, File.ReadAllBytes(Path.Combine(root, "index.html")));
+        Assert.Contains(report.Warnings, w => w.Contains("index.html") && w.Contains("UTF-8"));
+    }
+
+    [Fact]
+    public void A_utf8_page_keeps_its_text()
+    {
+        InjectStartFile("index.html", "<html><head></head><body>caf\u00e9 \u2615</body></html>"u8.ToArray());
+
+        Assert.Contains("caf\u00e9 \u2615", File.ReadAllText(Path.Combine(root, "index.html")));
+    }
+
+    [Fact]
+    public void An_xhtml_page_keeps_the_case_of_svg_names()
+    {
+        InjectStartFile(
+            "index.xhtml",
+            """
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><linearGradient id="g"/><foreignObject/></svg>
+            </body></html>
+            """u8.ToArray()
+        );
+
+        var xhtml = File.ReadAllText(Path.Combine(root, "index.xhtml"));
+        Assert.Contains("viewBox=", xhtml);
+        Assert.Contains("<linearGradient", xhtml);
+        Assert.Contains("<foreignObject", xhtml);
+        Assert.Contains(WidgetRuntimeInjector.MetadataElementId, xhtml);
+    }
 }

@@ -67,8 +67,17 @@ public sealed partial class FeatureInjector(
             try
             {
                 var metadata = WidgetRuntimeInjector.Describe(widget, locale, widget.Slug);
-                Rewrite(startFile, includes, metadata, options.Value.WidgetPathPrefix);
-                LogInjected(includes.Count, startFile);
+                if (Rewrite(startFile, includes, metadata, options.Value.WidgetPathPrefix))
+                {
+                    LogInjected(includes.Count, startFile);
+                }
+                else
+                {
+                    report.Warnings.Add(
+                        $"The start file \"{Path.GetFileName(startFile)}\" is not UTF-8, so Widgt left it unchanged: "
+                            + "it has no widget object and no features. Save it as UTF-8 to fix this."
+                    );
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             {
@@ -118,18 +127,27 @@ public sealed partial class FeatureInjector(
     private static bool IsHtml(string path) =>
         Path.GetExtension(path).ToLowerInvariant() is ".html" or ".htm" or ".xhtml" or ".xht";
 
-    private static void Rewrite(
+    /// <summary>Adds the features and the widget object to a start file; false when it isn't UTF-8 and was left alone.</summary>
+    private static bool Rewrite(
         string startFile,
         IReadOnlyList<(FeatureIncludeType Type, string Url)> includes,
         WidgetRuntimeMetadata metadata,
         string widgetPathPrefix
     )
     {
+        // Only UTF-8 (or UTF-16 with a byte order mark) is rewritten. Guessing a legacy encoding wrong would corrupt the
+        // page for good, since archived versions are copied from the deployed files.
+        if (!TryReadText(File.ReadAllBytes(startFile), out var text, out var encoding))
+            return false;
+
+        var xhtml = Path.GetExtension(startFile).ToLowerInvariant() is ".xhtml" or ".xht";
         var document = new HtmlDocument
         {
-            OptionWriteEmptyNodes = startFile.EndsWith("xhtml", StringComparison.OrdinalIgnoreCase),
+            OptionWriteEmptyNodes = xhtml,
+            // XML is case sensitive: SVG's viewBox and linearGradient must keep their case in XHTML.
+            OptionOutputOriginalCase = xhtml,
         };
-        document.Load(startFile, detectEncodingFromByteOrderMarks: true);
+        document.LoadHtml(text);
 
         var head = WidgetRuntimeInjector.HeadOf(document);
 
@@ -152,9 +170,33 @@ public sealed partial class FeatureInjector(
 
         WidgetRuntimeInjector.Inject(document, metadata, widgetPathPrefix);
 
-        using var buffer = new MemoryStream();
-        document.Save(buffer, document.Encoding ?? Encoding.UTF8);
-        File.WriteAllBytes(startFile, buffer.ToArray());
+        using var writer = new StringWriter();
+        document.Save(writer);
+        File.WriteAllText(startFile, writer.ToString(), encoding);
+        return true;
+    }
+
+    private static bool TryReadText(byte[] bytes, out string text, out Encoding encoding)
+    {
+        if (bytes is [0xFF, 0xFE, ..] || bytes is [0xFE, 0xFF, ..])
+        {
+            encoding = bytes[0] == 0xFF ? Encoding.Unicode : Encoding.BigEndianUnicode;
+            text = encoding.GetString(bytes, 2, bytes.Length - 2);
+            return true;
+        }
+
+        var hasBom = bytes is [0xEF, 0xBB, 0xBF, ..];
+        encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: hasBom, throwOnInvalidBytes: true);
+        try
+        {
+            text = encoding.GetString(bytes, hasBom ? 3 : 0, bytes.Length - (hasBom ? 3 : 0));
+            return true;
+        }
+        catch (DecoderFallbackException)
+        {
+            text = "";
+            return false;
+        }
     }
 
     private static bool AlreadyIncludes(HtmlDocument document, FeatureIncludeType type, string url) =>
