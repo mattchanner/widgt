@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+**/data/
+**/*.db
+.git/
+.vs/
+.idea/
+samples/
+tests/

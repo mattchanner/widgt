@@ -1,31 +1,141 @@
-Widgt
-=====
+# Widgt
 
-A .NET deployment environment for [W3C Widgets](http://www.w3.org/TR/widgets/) with the folloing features:
+A .NET host for [W3C packaged web apps ("widgets")](https://www.w3.org/TR/widgets/). Upload a `.wgt` package and Widgt
+unpacks it, checks it, serves its files with folder based localization, injects any server registered features into its
+start page, and tells connected clients about it in real time.
 
-## Configuration file localization
-Supports localized text inside of the deployment manifest files
+Built on .NET 10 and ASP.NET Core. Version 2 is a rewrite of the original 2014 OWIN code; see
+[docs/migrating-from-1.x.md](docs/migrating-from-1.x.md) for what changed.
 
-## Folder based localization of resources
-Support for locale sensitive web assets within the package (plced under separate locale folders)
+## Features
 
-## Support for features
-Client side features can be registered on the server and injected into a widget.  Enables reuse of library code without the need for redistributing in every package.
+- **Manifest localization**: `xml:lang` elements in `config.xml` are matched against `Accept-Language`.
+- **Folder localization**: `locales/{lang}/…` copies of files are served in preference to the originals.
+- **Features**: client side libraries registered once on the server (`features/{name}/feature.xml`) and injected into
+  every widget that asks for them, plus optional sandboxed server side features written in [Smolt](https://smolt-lang.org/).
+- **Live notifications**: a SignalR hub announces deployments, so pages and apps can reload widgets automatically.
+- **REST management API**: deploy, redeploy, remove and roll back widgets; OpenAPI description at `/openapi/v1.json`.
+- **Versioning**: each redeploy archives the previous version; roll back with one call.
+- **Persistence**: Entity Framework Core (SQLite by default; any EF Core provider works).
 
-Widgt also supports server side features written in IronPython. This enables a deployed widget to contain some level of server side logic as well as client side.
+## Quick start
 
-## SignalR based notification system
-Deployment notifications can be pushed to the container environment (web page) to enable live reloading of widget clients.
+```bash
+dotnet run --project src/Widgt.Server --launch-profile http
+```
 
-## REST API provided using WebApi
-Deployment of widgets is done via a REST interface using WebApi
+Open <http://localhost:9000>. In Development the sample widgets in `samples/widgets` are deployed at start up and
+management is open to anyone. Outside Development, management needs an API key:
 
-## OWIN middleware
-THe server has been written using OWIN middleware.  This means it can be hosted in a variety of places (IIS, self hosted, Linux, Mac)
+```bash
+export Widgt__Security__ApiKeys__0="$(openssl rand -hex 32)"
+curl -H "X-Api-Key: $Widgt__Security__ApiKeys__0" -F "widget=@samples/widgets/helloworld.wgt" http://localhost:9000/api/widgt
+```
 
-## Database persistance using code first Entity Framework 6
-The persistence layer is pluggable, but by default uses Code First Entity Framework.  An example using SQL Server CE is provided.
+### Docker
 
+```bash
+docker build -f src/Widgt.Server/Dockerfile -t widgt .
+docker run -p 8080:8080 -v widgt-data:/app/data -e Widgt__Security__ApiKeys__0=change-me widgt
+```
 
+`GET /health` reports readiness.
 
+## API
 
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/widgt` | – | List widgets, localized by `Accept-Language` |
+| `GET` | `/api/widgt/{slug}` | – | One widget |
+| `POST`/`PUT` | `/api/widgt` | key | Deploy a package (`multipart/form-data`, or a raw `application/widget` body) |
+| `DELETE` | `/api/widgt/{slug}` | key | Remove a widget and its archived versions |
+| `GET` | `/api/widgt/{slug}/versions` | – | Archived versions |
+| `POST` | `/api/widgt/{slug}/rollback[?versionId=]` | key | Restore an archived version |
+| `GET` | `/widgt/{slug}/{path}` | – | Widget files |
+| `GET` | `/features?featureId=&file=` | – | Feature files |
+| hub | `/hubs/widgt` | – | `WidgetDeployed(id, slug)`, `WidgetUndeployed(id, slug)` |
+
+Errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457). An invalid package returns `422` with an
+`errors` array listing every problem found.
+
+A widget's **slug** is derived from its id: `http://example.com/widgets/Hello` becomes `example-com-widgets-hello`.
+
+`Widgt.Client` wraps the API and hub for .NET callers; `samples/Widgt.Embedding` is a WinForms + WebView2 example.
+
+## Configuration
+
+All settings live under `Widgt` (see `src/Widgt.Server/appsettings.json`):
+
+| Setting | Default | |
+| --- | --- | --- |
+| `DeployDirectory` | `data/widgets` | Where packages are unpacked |
+| `FeatureDirectory` | `features` | Server registered features |
+| `WidgetPathPrefix` / `FeaturePathPrefix` | `/widgt` / `/features` | URL prefixes |
+| `MaxRetainedVersions` | `3` | Archived versions kept per widget (0 disables) |
+| `Limits:*` | 50 MiB package, 250 MiB unpacked, 10,000 entries | Upload limits |
+| `SeedDirectory` | – | `.wgt` files deployed at start up |
+| `Security:ApiKeys` | – | Keys accepted in `X-Api-Key` |
+| `Security:AllowAnonymousManagement` | `false` | Development only |
+| `Security:CorsOrigins` | – | Browser origins allowed to call the API |
+| `Security:WidgetContentSecurityPolicy` | – | CSP header for widget files |
+| `Scripting:Smolt` | `false` | Enable server side Smolt features |
+| `Scripting:SmoltLimits:*` | 2 s, 1M steps, 64 MiB | Per request limits for feature scripts |
+
+The database is `ConnectionStrings:Widgt` (default `Data Source=data/widgt.db`).
+
+Widgets are untrusted content served from your origin. Read
+[docs/hosting-untrusted-widgets.md](docs/hosting-untrusted-widgets.md) before exposing Widgt to widget authors you do
+not control.
+
+## Features
+
+A feature is a folder in the feature directory containing a `feature.xml`:
+
+```xml
+<feature>
+  <name>jquery</name>
+  <script src="jquery-3.7.1.min.js" />
+  <stylesheet src="theme.css" />
+  <middleware src="api.smolt" path="api" />   <!-- server side, needs Scripting:Smolt -->
+</feature>
+```
+
+A widget asks for it with `<feature name="jquery"/>` in `config.xml`. A widget that *requires* a feature the server does
+not have is rejected, as the specification says. Features are picked up without a restart.
+
+Server side scripts are [Smolt](https://smolt-lang.org/) files that define `fun invoke(request, response, params)` and
+return `true` when they handle the request (`false` lets the request fall through to the widget's files):
+
+```
+fun invoke(request, response, params) {
+    Log.info("hello from ${request.path}")
+    response.contentType = "application/json"
+    response.write(Json.stringify({ greeting: params["greeting"], body: request.body }))
+    return true
+}
+```
+
+`request` has `method`, `path`, `query`, `headers` and `body`; `response` has `statusCode`, `contentType`, `headers` and
+`write(text)`. Scripts run sandboxed: only Smolt's safe built-ins are available (no files, environment, network,
+processes or imports), and each request is limited in time, steps and memory. See `src/Widgt.Server/features/echo`.
+
+## Development
+
+```bash
+dotnet build Widgt.slnx
+dotnet test Widgt.slnx
+dotnet tool restore && dotnet ef migrations add <Name> -p src/Widgt.Data -s src/Widgt.Data   # schema changes
+```
+
+| Project | |
+| --- | --- |
+| `src/Widgt.Core` | Manifest parsing, packaging, localization, features, deployment |
+| `src/Widgt.Data` | EF Core repository and migrations |
+| `src/Widgt.AspNetCore` | Endpoints, API, hub, API key auth (`AddWidgt` / `MapWidgt`) |
+| `src/Widgt.Scripting.Smolt` | Optional sandboxed server side Smolt features |
+| `src/Widgt.Contracts` / `src/Widgt.Client` | DTOs and a .NET client |
+| `src/Widgt.Server` | The host |
+
+## Licence
+
+MIT. Bundled third party files are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Makes jQuery available to widgets that request <feature name="jquery"/>. -->
+<feature>
+  <name>jquery</name>
+  <script src="jquery-3.7.1.min.js" />
+</feature>
