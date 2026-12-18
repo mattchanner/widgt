@@ -76,6 +76,15 @@ public static class WidgtProtocol
     public const string PubSubHostScript = "_host/pubsub.js";
 
     /// <summary>
+    /// The path, under the widget path prefix, of the <c>&lt;widgt-widget&gt;</c> custom element host pages load. With the
+    /// default prefix it is <c>/widgt/_host/widgt-widget.js</c>.
+    /// </summary>
+    public const string HostComponentScript = "_host/widgt-widget.js";
+
+    /// <summary>The path, under the widget path prefix, of the SignalR browser client the host component uses.</summary>
+    public const string SignalRScript = "_host/signalr.min.js";
+
+    /// <summary>
     /// The path, under the widget path prefix, of the script that gives every widget page its W3C <c>window.widget</c>
     /// object. With the default prefix it is <c>/widgt/_runtime/widget.js</c>.
     /// </summary>
