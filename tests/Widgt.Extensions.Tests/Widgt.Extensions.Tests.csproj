@@ -8,6 +8,7 @@
     <NoWarn>$(NoWarn);xUnit1051</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Widgt.Data.PostgreSql\Widgt.Data.PostgreSql.csproj" />
     <ProjectReference Include="..\..\src\Widgt.Redis\Widgt.Redis.csproj" />
     <ProjectReference Include="..\..\src\Widgt.Storage.AzureBlobs\Widgt.Storage.AzureBlobs.csproj" />
   </ItemGroup>
@@ -15,6 +16,7 @@
     <PackageReference Include="Microsoft.Extensions.Configuration" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Testcontainers.Azurite" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
     <PackageReference Include="Testcontainers.Redis" />
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
