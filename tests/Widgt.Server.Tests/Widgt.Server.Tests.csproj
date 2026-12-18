@@ -18,7 +18,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
-    <None Include="..\..\samples\widgets\localized.wgt" Link="Widgets\localized.wgt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Widgets\**\*" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 </Project>
