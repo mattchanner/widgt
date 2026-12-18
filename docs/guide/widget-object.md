@@ -35,17 +35,25 @@ with `readonly="true"`:
 <preference name="units" value="metric" readonly="true"/>
 ```
 
+A language's values reach a page only through a start page in that language: the copy in `locales/fr/index.html` gets
+the French values, and the root `index.html` gets the default locale's, whatever the visitor's language. A widget that
+localizes only its scripts and styles, as the World clocks sample does, should keep language-specific defaults there.
+
 `widget.preferences` works like `localStorage`, and holds strings:
 
 | | |
 | --- | --- |
 | `getItem(name)` | The saved value, else the manifest's, else `null`. |
 | `setItem(name, value)` | Saves a value. Throws a `NoModificationAllowedError` `DOMException` for a read only preference. |
-| `removeItem(name)` | Goes back to the manifest's value. Throws for a read only preference. |
+| `removeItem(name)` | Goes back to the manifest's value, or removes a preference the manifest doesn't declare. Throws for a read only preference. |
 | `clear()` | Goes back to the manifest's values for everything. |
+
+`removeItem` and `clear` differ from the W3C specification, where they delete preferences outright: here a preference
+the manifest declares always has a value.
 | `length`, `key(index)` | The number of preferences and their names. |
 
-Saved values live in the browser's `localStorage`, under `widgt:{slug}:preferences`. Only values that differ from the
+Saved values live in the browser's `localStorage`, under `widgt:{slug}:preferences`, so every copy of a widget in the
+same browser shares them: a change made in one frame or tab shows in the others. Only values that differ from the
 manifest are saved, so when you deploy a version with a new default, anyone who never changed that preference sees it.
 Where storage isn't available, as in a frame sandboxed without `allow-same-origin`, preferences still work but last
 only as long as the page.

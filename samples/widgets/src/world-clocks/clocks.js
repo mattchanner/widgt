@@ -1,5 +1,5 @@
-// Analog clocks for the cities in the "cities" preference (see config.xml), or strings.js where there is no widget
-// object, as on a static copy of the page. Text comes from strings.js, which the server picks by language.
+// Analog clocks for the cities in the "cities" preference (see config.xml) when it is set, otherwise the four in
+// strings.js. Text comes from strings.js, which the server picks by language.
 (function () {
   "use strict";
 

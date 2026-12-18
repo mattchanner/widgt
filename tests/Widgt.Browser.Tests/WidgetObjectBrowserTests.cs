@@ -107,4 +107,37 @@ public class WidgetObjectBrowserTests(LiveServer server, BrowserFixture browser)
 
         await Assertions.Expect(page.Locator(".city")).ToHaveTextAsync(["Lima", "Oslo"]);
     }
+
+    [Fact]
+    public async Task World_clocks_follows_the_language()
+    {
+        var slug = await server.DeployAsync(Samples.Path("world-clocks"));
+        // What a French Chrome sends. Folder localization doesn't fall back from fr-FR to fr by itself.
+        var page = await browser.NewPageAsync(
+            new()
+            {
+                Locale = "fr-FR",
+                ExtraHTTPHeaders = new Dictionary<string, string> { ["Accept-Language"] = "fr-FR,fr;q=0.9" },
+            }
+        );
+        await page.GotoAsync(new Uri(server.BaseAddress, $"widgt/{slug}/index.html").ToString());
+
+        await Assertions.Expect(page.Locator(".city").First).ToHaveTextAsync("Paris");
+    }
+
+    [Fact]
+    public async Task Two_copies_of_a_widget_keep_each_others_changes()
+    {
+        var slug = await DeployAsync("http://e/prefs-two-copies");
+        var first = await OpenAsync(slug);
+        var second = await first.Context.NewPageAsync();
+        await second.GotoAsync(first.Url);
+
+        await first.EvaluateAsync("widget.preferences.setItem('city', 'Paris')");
+        await second.EvaluateAsync("widget.preferences.setItem('extra', 'kept')");
+        await first.ReloadAsync();
+
+        Assert.Equal("Paris", await first.EvaluateAsync<string>("widget.preferences.getItem('city')"));
+        Assert.Equal("kept", await first.EvaluateAsync<string>("widget.preferences.getItem('extra')"));
+    }
 }

@@ -29,7 +29,7 @@ public sealed class BrowserFixture : IAsyncLifetime
     }
 
     /// <summary>Opens a page in a fresh browser context, or skips the test when Chromium is not installed.</summary>
-    public async Task<IPage> NewPageAsync()
+    public async Task<IPage> NewPageAsync(BrowserNewContextOptions? options = null)
     {
         if (browser is null)
         {
@@ -43,7 +43,7 @@ public sealed class BrowserFixture : IAsyncLifetime
             Assert.Skip(message);
         }
 
-        var context = await browser.NewContextAsync();
+        var context = await browser.NewContextAsync(options);
         return await context.NewPageAsync();
     }
 
