@@ -25,6 +25,10 @@ jobs:
       - name: Restore
         run: dotnet restore Widgt.slnx
 
+      - name: Check every project treats warnings as errors
+        shell: pwsh
+        run: ./build/check-warnings-as-errors.ps1
+
       - name: Build
         run: dotnet build Widgt.slnx --no-restore --configuration Release
 
