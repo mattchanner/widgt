@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>widgt</ToolCommandName>
+    <PackageId>Widgt.Cli</PackageId>
+    <Description>The widgt command line tool: create, validate, pack, deploy and watch W3C widgets.</Description>
+    <RootNamespace>Widgt.Cli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Widgt.Core\Widgt.Core.csproj" />
+    <ProjectReference Include="..\Widgt.Client\Widgt.Client.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Widgt.Cli.Tests" />
+  </ItemGroup>
+</Project>
