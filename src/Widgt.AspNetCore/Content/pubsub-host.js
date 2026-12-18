@@ -13,6 +13,7 @@
 //   });
 //   broker.publish("theme", "dark");               // the page can publish...
 //   broker.subscribe("life.state", (data, message) => {}); // ...and subscribe too
+//   broker.handle("resize", (params, { widget, frame }) => result); // ...and answer widgets' requests
 //
 // Every iframe in the page (or in options.root) takes part. A widget is named by its frame's data-widgt attribute,
 // else its title, else its URL; that name is the "from" of its messages.
@@ -23,6 +24,8 @@
   var VERSION = 1;
   var MAX_TOPIC_LENGTH = 200;
   var HOST = "host";
+  // Topics only the host page may publish on, such as host.theme: widgets can't speak for the host.
+  var HOST_PREFIX = "host.";
 
   function isTopic(topic, allowWildcard) {
     return typeof topic === "string" && topic.length > 0 && topic.length <= MAX_TOPIC_LENGTH && (allowWildcard || topic !== "*");
@@ -50,6 +53,7 @@
 
     var subscriptions = new WeakMap(); // a frame's window -> Set of topics
     var hostHandlers = new Map(); // topic -> Set of the page's own handlers
+    var methods = new Map(); // request method -> the page's handler
 
     // options.frames lists the frames taking part, for frames a selector can't reach, such as inside shadow roots.
     var listFrames = options.frames || function () {
@@ -107,6 +111,35 @@
       }
     }
 
+    function respond(target, origin, id, outcome) {
+      var response = { protocol: PROTOCOL, version: VERSION, type: "response", id: id };
+      if ("error" in outcome) response.error = { message: String(outcome.error) };
+      else response.result = outcome.result;
+      try {
+        target.postMessage(response, origin);
+      } catch (error) {
+        // The result could not be copied to the widget (a function, a DOM node...): say so instead.
+        target.postMessage(
+          { protocol: PROTOCOL, version: VERSION, type: "response", id: id, error: { message: "The host's answer could not be sent." } },
+          origin
+        );
+      }
+    }
+
+    function answer(message, request, target, origin) {
+      if (typeof message.id !== "string" || typeof message.method !== "string" || message.method.length === 0) return;
+      var method = message.method;
+      var handler = methods.get(method);
+      if (!allow(request)) return respond(target, origin, message.id, { error: "The host refused \"" + method + "\"." });
+      if (!handler) return respond(target, origin, message.id, { error: "No handler for \"" + method + "\"." });
+      Promise.resolve()
+        .then(function () { return handler(message.params, { widget: request.widget, frame: request.frame }); })
+        .then(
+          function (result) { respond(target, origin, message.id, { result: result }); },
+          function (error) { respond(target, origin, message.id, { error: (error && error.message) || String(error) }); }
+        );
+    }
+
     function receive(event) {
       var message = event.data;
       if (!message || message.protocol !== PROTOCOL || message.version !== VERSION) return;
@@ -118,7 +151,7 @@
       if (origin === null || (origin !== "*" && event.origin !== origin)) return;
 
       var widget = nameOf(frame);
-      var request = { action: message.type, topic: message.topic, widget: widget, frame: frame };
+      var request = { action: message.type, topic: message.topic, method: message.method, widget: widget, frame: frame };
       switch (message.type) {
         case "hello":
           subscriptions.delete(event.source);
@@ -130,7 +163,12 @@
           if (isTopic(message.topic, true)) topicsOf(event.source).delete(message.topic);
           break;
         case "publish":
-          if (isTopic(message.topic, false) && allow(request)) dispatch(message.topic, message.data, widget, event.source);
+          if (isTopic(message.topic, false) && message.topic.indexOf(HOST_PREFIX) !== 0 && allow(request)) {
+            dispatch(message.topic, message.data, widget, event.source);
+          }
+          break;
+        case "request":
+          answer(message, request, event.source, origin);
           break;
       }
     }
@@ -157,10 +195,25 @@
         return function () { set.delete(handler); };
       },
 
+      /**
+       * Answers widgets' widgt.host.request(method, params) with handler(params, { widget, frame }), or the promise it
+       * returns. A throw or a rejection is sent back as the error. One handler per method: handling it again replaces
+       * the last. Returns a function that removes this handler.
+       */
+      handle: function (method, handler) {
+        if (typeof method !== "string" || method.length === 0) throw new TypeError("A request method must be a non-empty string.");
+        if (typeof handler !== "function") throw new TypeError("handler must be a function.");
+        methods.set(method, handler);
+        return function () {
+          if (methods.get(method) === handler) methods.delete(method);
+        };
+      },
+
       /** Stops listening. Widgets' messages are dropped from then on. */
       dispose: function () {
         global.removeEventListener("message", receive);
         hostHandlers.clear();
+        methods.clear();
       },
     };
   }

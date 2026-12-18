@@ -9,6 +9,13 @@
 //
 // Subscribing to "*" receives every topic. A widget never receives its own messages. Outside a host page (the widget
 // opened on its own) publishing does nothing and no messages arrive.
+//
+// A widget can also ask the host page for things; the host decides, and answers:
+//
+//   widgt.host.resize({ height: 400 }).then(function (size) { ... });   // the size the host applied
+//   widgt.host.openLink("https://example.com/");
+//   widgt.host.theme().then(function (theme) { ... });                 // { scheme: "light" | "dark", accent? }
+//   widgt.host.request("anything", params).then(...);                  // a method the host page handles itself
 (function () {
   "use strict";
 
@@ -18,6 +25,8 @@
 
   var hosted = window.parent !== window;
   var handlers = new Map(); // topic -> Set of handlers
+  var pending = new Map(); // request id -> { resolve, reject, timer }
+  var requests = 0;
 
   function send(message) {
     if (!hosted) return;
@@ -53,9 +62,38 @@
   window.addEventListener("message", function (event) {
     if (event.source !== window.parent) return;
     var message = event.data;
-    if (!message || message.protocol !== PROTOCOL || message.type !== "message" || typeof message.topic !== "string") return;
-    deliver(message.topic, message.data, { topic: message.topic, from: message.from });
+    if (!message || message.protocol !== PROTOCOL) return;
+    if (message.type === "message" && typeof message.topic === "string") {
+      deliver(message.topic, message.data, { topic: message.topic, from: message.from });
+    } else if (message.type === "response" && pending.has(message.id)) {
+      var waiting = pending.get(message.id);
+      pending.delete(message.id);
+      clearTimeout(waiting.timer);
+      if (message.error) waiting.reject(new Error(String(message.error.message)));
+      else waiting.resolve(message.result);
+    }
   });
+
+  /**
+   * Asks the host page to do method with params (anything structured clone can copy). Resolves with the host's answer;
+   * rejects with its error, after host.timeoutMs without one, or at once when the widget is not on a host page.
+   */
+  function request(method, params) {
+    if (typeof method !== "string" || method.length === 0) {
+      return Promise.reject(new TypeError("A request method must be a non-empty string."));
+    }
+    if (!hosted) return Promise.reject(new Error("This widget is not on a Widgt host page."));
+    return new Promise(function (resolve, reject) {
+      requests += 1;
+      var id = requests + "-" + Math.random().toString(36).slice(2);
+      var timer = setTimeout(function () {
+        pending.delete(id);
+        reject(new Error("The host did not answer " + method + "."));
+      }, host.timeoutMs);
+      pending.set(id, { resolve: resolve, reject: reject, timer: timer });
+      send({ type: "request", id: id, method: method, params: params });
+    });
+  }
 
   /** Sends data (anything structured clone can copy) to every other widget subscribed to topic. */
   function publish(topic, data) {
@@ -86,6 +124,25 @@
   // A new page in this frame starts with no subscriptions, whatever the previous page had.
   send({ type: "hello" });
 
+  var host = {
+    request: request,
+    /** Asks for the frame to be resized; resolves with the size the host applied, { width, height }. */
+    resize: function (size) {
+      return request("resize", { width: size && size.width, height: size && size.height });
+    },
+    /** Asks the host to open an http or https link, in a new tab. */
+    openLink: function (url) {
+      return request("openLink", { url: url }).then(function () {});
+    },
+    /** Asks for the host's theme: { scheme: "light" | "dark", accent? }. Topic "host.theme" carries each change. */
+    theme: function () {
+      return request("theme");
+    },
+    /** How long to wait for an answer, in milliseconds. Tests shorten it; widgets shouldn't need to. */
+    timeoutMs: 10000,
+  };
+
   window.widgt = window.widgt || {};
   window.widgt.pubsub = { publish: publish, subscribe: subscribe };
+  window.widgt.host = host;
 })();

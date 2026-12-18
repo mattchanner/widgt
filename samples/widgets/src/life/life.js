@@ -1,5 +1,6 @@
 // Conway's Game of Life on a wrapping grid. With the pub/sub feature it publishes life.state and obeys life.command
-// ("play", "pause", "step", "random" or "clear") from other widgets on the page.
+// ("play", "pause", "step", "random" or "clear") from other widgets on the page. It follows the host page's theme:
+// light or dark, with the cells in the host's accent colour.
 (function () {
   "use strict";
 
@@ -135,6 +136,19 @@
       if (Object.hasOwn(commands, command)) commands[command]();
     });
   }
+
+  function applyTheme(theme) {
+    if (!theme) return;
+    const root = document.documentElement;
+    root.dataset.scheme = theme.scheme === "light" ? "light" : "dark";
+    if (typeof theme.accent === "string" && CSS.supports("color", theme.accent)) root.style.setProperty("--cell", theme.accent);
+    else root.style.removeProperty("--cell");
+    draw();
+  }
+  const host = window.widgt && window.widgt.host;
+  // A host that doesn't answer leaves the board dark.
+  if (host) host.theme().then(applyTheme, () => {});
+  if (pubsub) pubsub.subscribe("host.theme", applyTheme);
 
   new ResizeObserver(resize).observe(canvas);
   resize();
