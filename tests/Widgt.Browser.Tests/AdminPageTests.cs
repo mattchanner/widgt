@@ -221,4 +221,67 @@ public class AdminPageTests(LiveServer server, BrowserFixture browser)
         Assert.Null(await page.EvaluateAsync<string?>("localStorage.getItem('widgt:apiKey')"));
         Assert.Equal("secret-key-123", await page.EvaluateAsync<string>("sessionStorage.getItem('widgt:apiKey')"));
     }
+
+    [Fact]
+    public async Task Other_changes_leave_open_versions_and_running_widgets_alone()
+    {
+        await DeployVersionsAsync("http://e/admin-steady", "<p>one</p>", "<p>two</p>");
+        var page = await OpenAsync();
+        var card = Card(page, "http://e/admin-steady");
+        await card.Locator(".versions summary").ClickAsync();
+        await Expect(card.Locator(".version-list li")).ToHaveCountAsync(1);
+        await card.FrameLocator(".frame").Locator("p").EvaluateAsync("p => p.dataset.marked = 'yes'");
+
+        await DeployVersionsAsync("http://e/admin-other", "<p>other</p>");
+        await Expect(Card(page, "http://e/admin-other")).ToBeVisibleAsync();
+
+        await Expect(card.Locator(".versions")).ToHaveAttributeAsync("open", "");
+        await Expect(card.FrameLocator(".frame").Locator("p[data-marked=yes]")).ToHaveCountAsync(1);
+    }
+
+    [Fact]
+    public async Task Focus_stays_on_the_card_after_rolling_back()
+    {
+        await DeployVersionsAsync("http://e/admin-focus", "<p>one</p>", "<p>two</p>");
+        var page = await OpenAsync();
+        var card = Card(page, "http://e/admin-focus");
+        await card.Locator(".versions summary").ClickAsync();
+
+        await card.Locator(".version-list")
+            .GetByRole(AriaRole.Button, new() { Name = "Roll back" })
+            .PressAsync("Enter");
+        await Expect(page.Locator("#feed li").First).ToContainTextAsync("Rolled back http://e/admin-focus");
+
+        Assert.True(await card.EvaluateAsync<bool>("c => c.contains(document.activeElement)"));
+    }
+
+    [Fact]
+    public async Task Dropping_anywhere_on_the_page_deploys()
+    {
+        var page = await OpenAsync();
+        var transfer = await page.EvaluateHandleAsync(
+            """
+            b64 => {
+              const t = new DataTransfer();
+              t.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], "anywhere.wgt"));
+              return t;
+            }
+            """,
+            Convert.ToBase64String(Bytes(TestPackages.Simple("http://e/admin-anywhere")))
+        );
+
+        await page.DispatchEventAsync(
+            "#feed",
+            "drop",
+            new
+            {
+                dataTransfer = transfer,
+                bubbles = true,
+                cancelable = true,
+            }
+        );
+
+        await Expect(page.Locator("#results li").Filter(new() { HasText = "anywhere.wgt" }))
+            .ToContainTextAsync("Deployed");
+    }
 }
