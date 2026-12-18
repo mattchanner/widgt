@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Widgt</title>
+  <link rel="stylesheet" href="gallery.css">
+</head>
+<body>
+  <header>
+    <h1>Widgt</h1>
+    <p class="tagline">W3C widgets, deployed and live.</p>
+    <span id="status" class="status" aria-live="polite">connecting…</span>
+  </header>
+
+  <section class="deploy" aria-labelledby="deploy-heading">
+    <h2 id="deploy-heading">Deploy a widget</h2>
+    <form id="deploy-form">
+      <label>Package (.wgt) <input type="file" name="widget" accept=".wgt,.zip" required></label>
+      <label>API key <input type="password" name="apiKey" autocomplete="off" placeholder="not needed in development"></label>
+      <button type="submit">Deploy</button>
+    </form>
+    <output id="deploy-result" class="result"></output>
+  </section>
+
+  <main id="widgets" aria-live="polite"></main>
+
+  <template id="widget-card">
+    <article class="card">
+      <header>
+        <img class="icon" alt="">
+        <div>
+          <h2 class="name"></h2>
+          <p class="meta"></p>
+        </div>
+      </header>
+      <p class="description"></p>
+      <iframe class="frame" loading="lazy" referrerpolicy="same-origin"></iframe>
+      <footer>
+        <a class="open" target="_blank" rel="noopener">Open</a>
+        <button type="button" class="rollback">Roll back</button>
+        <button type="button" class="remove">Remove</button>
+      </footer>
+    </article>
+  </template>
+
+  <script src="/features?featureId=http%3A%2F%2Fwidgt.com%2Flive-reload&amp;file=signalr.min.js"></script>
+  <script src="gallery.js"></script>
+</body>
+</html>

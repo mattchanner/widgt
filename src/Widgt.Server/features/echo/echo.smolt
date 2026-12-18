@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: MIT
+// Echoes the request back as plain text, along with the parameters the widget passed to the feature.
+
+fun invoke(request, response, params) {
+    Log.info("echo handling ${request.method} ${request.path}")
+    let lines = [
+        "method: " + request.method,
+        "path: " + request.path,
+        "body: " + request.body,
+    ]
+    for (let key in params.keys().sort()) {
+        lines.add("param " + key + ": " + params[key])
+    }
+    response.write(lines.join("\n"))
+    return true
+}

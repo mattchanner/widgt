@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  An example server side feature. It only runs when Smolt scripting is enabled
+  (Widgt:Scripting:Smolt = true). Widgets that request it can call {their URL}/api/echo.
+-->
+<feature>
+  <name>echo</name>
+  <middleware src="echo.smolt" path="api/echo" />
+</feature>

@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2014-2026 Matt Channer
+
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Widgt.Core.Features;
+using Widgt.Core.Model;
+using Widgt.Core.Packaging;
+using Widgt.Core.Storage;
+
+namespace Widgt.Core.Deployment;
+
+/// <summary>The outcome of a successful deployment.</summary>
+/// <param name="Widget">The deployed widget.</param>
+/// <param name="Warnings">Problems that did not prevent deployment.</param>
+/// <param name="ReplacedVersionId">When an earlier version was replaced, the id it was archived under.</param>
+public sealed record DeploymentResult(WidgetModel Widget, IReadOnlyList<string> Warnings, string? ReplacedVersionId);
+
+/// <summary>Told about widgets being deployed and removed, for example to notify connected clients.</summary>
+public interface IWidgetLifecycleListener
+{
+    Task OnDeployedAsync(WidgetModel widget, CancellationToken cancellationToken);
+
+    Task OnUndeployedAsync(WidgetModel widget, CancellationToken cancellationToken);
+}
+
+/// <summary>Deploys, removes and rolls back widgets.</summary>
+public interface IWidgetDeployer
+{
+    /// <summary>
+    /// Deploys a widget package. The package is unpacked and checked in a staging area first, so a rejected
+    /// package never disturbs the widget it would have replaced.
+    /// </summary>
+    /// <exception cref="WidgetPackageException">The package is invalid; <see cref="WidgetPackageException.Errors"/> says why.</exception>
+    /// <exception cref="PackageTooLargeException">The package exceeds a configured limit.</exception>
+    /// <exception cref="WidgetConflictException">A different widget already uses the same slug.</exception>
+    Task<DeploymentResult> DeployAsync(Stream package, CancellationToken cancellationToken = default);
+
+    /// <summary>Removes a widget and all of its archived versions. Returns false when it was not deployed.</summary>
+    Task<bool> UndeployAsync(string slug, CancellationToken cancellationToken = default);
+
+    /// <summary>Lists the archived versions of a widget, newest first.</summary>
+    IReadOnlyList<WidgetVersion> GetVersions(string slug);
+
+    /// <summary>
+    /// Restores an archived version (the newest when <paramref name="versionId"/> is null). The version it replaces
+    /// is archived in turn, so a rollback can itself be undone. Returns null when there is nothing to restore.
+    /// </summary>
+    Task<WidgetModel?> RollbackAsync(string slug, string? versionId = null, CancellationToken cancellationToken = default);
+}
+
+/// <summary>The default <see cref="IWidgetDeployer"/>.</summary>
+public sealed partial class WidgetDeployer(
+    WidgetStore store,
+    IWidgetRegistry registry,
+    IWidgetRepository repository,
+    IFeatureInjector featureInjector,
+    IEnumerable<IWidgetLifecycleListener> listeners,
+    IOptions<WidgtOptions> options,
+    ILogger<WidgetDeployer> logger,
+    TimeProvider? timeProvider = null) : IWidgetDeployer
+{
+    // Deployments are rare and touch shared directories, so they are simply serialised.
+    private readonly SemaphoreSlim gate = new(1, 1);
+    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
+
+    /// <inheritdoc />
+    public async Task<DeploymentResult> DeployAsync(Stream package, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(package);
+
+        var limits = options.Value.Limits;
+        var staging = store.NewStagingPath();
+        var packageFile = staging + ".wgt";
+
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            await WidgetPackage.BufferAsync(package, packageFile, limits, cancellationToken);
+
+            var widget = WidgetPackage.ReadManifest(packageFile, limits);
+            var idErrors = WidgetIdentifier.Validate(widget.WidgetId);
+            if (idErrors.Count > 0) throw new WidgetPackageException(idErrors);
+
+            widget.Slug = WidgetIdentifier.CreateSlug(widget.WidgetId);
+            LogDeploying(widget.WidgetId, widget.Slug);
+
+            if (registry.TryGet(widget.Slug, out var existing) &&
+                !string.Equals(existing.Widget.WidgetId, widget.WidgetId, StringComparison.Ordinal))
+            {
+                throw new WidgetConflictException(
+                    $"The widget \"{widget.WidgetId}\" would be served at \"{widget.Slug}\", which is already used by \"{existing.Widget.WidgetId}\".");
+            }
+
+            await WidgetPackage.ExtractAsync(packageFile, staging, limits, cancellationToken);
+
+            WidgetValidator.InferStartFile(widget, staging);
+            var report = WidgetValidator.Validate(widget, staging);
+            if (report.IsValid) report.Merge(featureInjector.Inject(widget, staging));
+            if (!report.IsValid) throw new WidgetPackageException(report.Errors);
+
+            widget.DeployedAt = clock.GetUtcNow();
+            var (model, replacedVersion) = await ActivateAsync(widget, staging, cancellationToken);
+
+            LogDeployed(widget.WidgetId, model.RootDirectory, report.Warnings.Count);
+            await NotifyAsync(l => l.OnDeployedAsync(model, cancellationToken));
+
+            return new DeploymentResult(model, report.Warnings, replacedVersion);
+        }
+        catch (WidgetPackageException ex)
+        {
+            LogRejected(ex.Message);
+            throw;
+        }
+        finally
+        {
+            gate.Release();
+            WidgetStore.DeleteQuietly(packageFile);
+            WidgetStore.DeleteQuietly(staging);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> UndeployAsync(string slug, CancellationToken cancellationToken = default)
+    {
+        if (!WidgetStore.IsValidSlug(slug)) return false;
+
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (!registry.TryGet(slug, out var model) && await repository.FindBySlugAsync(slug, cancellationToken) is null)
+            {
+                return false;
+            }
+
+            await repository.DeleteAsync(slug, cancellationToken);
+            registry.Remove(slug);
+
+            // Move first so that the widget disappears atomically, then delete at leisure.
+            var trash = store.NewStagingPath();
+            if (Directory.Exists(store.LiveDirectory(slug))) Directory.Move(store.LiveDirectory(slug), trash);
+            WidgetStore.DeleteQuietly(trash);
+            WidgetStore.DeleteQuietly(store.VersionsDirectory(slug));
+
+            LogUndeployed(slug);
+            if (model is not null) await NotifyAsync(l => l.OnUndeployedAsync(model, cancellationToken));
+            return true;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<WidgetVersion> GetVersions(string slug) =>
+        WidgetStore.IsValidSlug(slug) ? store.GetVersions(slug) : [];
+
+    /// <inheritdoc />
+    public async Task<WidgetModel?> RollbackAsync(string slug, string? versionId = null, CancellationToken cancellationToken = default)
+    {
+        if (!WidgetStore.IsValidSlug(slug)) return null;
+
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            versionId ??= store.GetVersions(slug).FirstOrDefault()?.VersionId;
+            if (versionId is null || store.VersionDirectory(slug, versionId) is not { } versionDirectory) return null;
+
+            var manifest = WidgetStore.FindManifest(versionDirectory)
+                ?? throw new WidgetPackageException($"Version {versionId} has no config.xml and cannot be restored.");
+
+            var widget = WidgetStore.ParseManifest(manifest);
+            widget.Slug = slug;
+            widget.DeployedAt = clock.GetUtcNow();
+            WidgetValidator.InferStartFile(widget, versionDirectory);
+
+            // Copy rather than move the archived version, so it stays available.
+            var staging = store.NewStagingPath();
+            CopyDirectory(versionDirectory, staging);
+
+            var (model, _) = await ActivateAsync(widget, staging, cancellationToken);
+            WidgetStore.DeleteQuietly(staging);
+
+            LogRolledBack(slug, versionId);
+            await NotifyAsync(l => l.OnDeployedAsync(model, cancellationToken));
+            return model;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Swaps the staged files in as the live copy of the widget and records it, archiving or restoring the previous
+    /// copy so that a failure at any step leaves the old widget in place.
+    /// </summary>
+    private async Task<(WidgetModel Model, string? ReplacedVersion)> ActivateAsync(Widget widget, string staging, CancellationToken cancellationToken)
+    {
+        var live = store.LiveDirectory(widget.Slug);
+        string? archivedVersion = null;
+
+        if (Directory.Exists(live)) archivedVersion = store.ArchiveLive(widget.Slug, clock.GetUtcNow());
+
+        try
+        {
+            Directory.Move(staging, live);
+            await repository.UpsertAsync(widget, cancellationToken);
+        }
+        catch
+        {
+            if (Directory.Exists(live)) WidgetStore.DeleteQuietly(live);
+            if (archivedVersion is not null)
+            {
+                Directory.Move(Path.Combine(store.VersionsDirectory(widget.Slug), archivedVersion), live);
+            }
+
+            throw;
+        }
+
+        var model = new WidgetModel(widget, live);
+        registry.Set(model);
+
+        var keep = options.Value.MaxRetainedVersions;
+        if (keep <= 0) WidgetStore.DeleteQuietly(store.VersionsDirectory(widget.Slug));
+        else store.PruneVersions(widget.Slug, keep);
+
+        return (model, keep > 0 ? archivedVersion : null);
+    }
+
+    private async Task NotifyAsync(Func<IWidgetLifecycleListener, Task> notify)
+    {
+        foreach (var listener in listeners)
+        {
+            try
+            {
+                await notify(listener);
+            }
+            catch (Exception ex)
+            {
+                // A failing listener (for example a broken SignalR connection) must not fail the deployment.
+                LogListenerFailed(ex, listener.GetType().Name);
+            }
+        }
+    }
+
+    private static void CopyDirectory(string source, string destination)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            var target = Path.Combine(destination, Path.GetRelativePath(source, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Deploying widget {WidgetId} as {Slug}")]
+    private partial void LogDeploying(string widgetId, string slug);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Deployed widget {WidgetId} to {Directory} with {WarningCount} warning(s)")]
+    private partial void LogDeployed(string widgetId, string directory, int warningCount);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Rejected widget package: {Reason}")]
+    private partial void LogRejected(string reason);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Undeployed widget {Slug}")]
+    private partial void LogUndeployed(string slug);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Rolled widget {Slug} back to version {VersionId}")]
+    private partial void LogRolledBack(string slug, string versionId);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Widget lifecycle listener {Listener} failed")]
+    private partial void LogListenerFailed(Exception exception, string listener);
+}
