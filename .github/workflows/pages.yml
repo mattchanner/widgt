@@ -2,8 +2,10 @@ name: Website
 
 # Builds the landing page (site/), the DocFX documentation (docs/, served under /docs/) and the live demo widgets
 # (unpacked from samples/widgets into /demo/), and publishes them to GitHub Pages from master. Pull requests build the
-# site without publishing it. In the repository's Settings > Pages, Source must be "GitHub Actions".
+# site without publishing it. In the repository's Settings > Pages, Source must be "GitHub Actions". It can also be run
+# by hand (Actions > Website > Run workflow, or gh workflow run Website) to republish master.
 on:
+  workflow_dispatch:
   push:
     branches: [master]
     paths:
