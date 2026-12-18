@@ -70,6 +70,13 @@ The response is `201 Created` with the widget, its slug (`example-com-widgets-he
 now at <http://localhost:9000/widgt/example-com-widgets-hello/>. Change `index.html`, zip it again and upload it again:
 the new version replaces the old one, and the old one is kept so you can [roll back](managing-widgets.md#versions-and-rollback).
 
+The [`widgt` command line tool](cli.md) does the same in fewer steps, and can redeploy on every save:
+
+```bash
+widgt new hello --id https://example.com/widgets/hello
+widgt watch hello --server http://localhost:9000
+```
+
 [Writing widgets](writing-widgets.md) covers everything `config.xml` can say.
 
 ## Show widgets in a page

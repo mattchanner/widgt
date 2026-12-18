@@ -1,0 +1,95 @@
+# The widgt command line
+
+`widgt` is a .NET tool for working on widgets: it creates a widget to start from, checks it the way the server will,
+packs it, and deploys it, once or on every save.
+
+## Install it
+
+From a clone of this repository:
+
+```bash
+dotnet pack src/Widgt.Cli -c Release -o nupkg
+dotnet tool install -g Widgt.Cli --add-source nupkg
+```
+
+Each CI build also uploads the package as the `widgt-cli` artifact. Once a release is on NuGet, this is enough:
+
+```bash
+dotnet tool install -g Widgt.Cli
+```
+
+## Create a widget
+
+```bash
+widgt new hello --id https://example.com/widgets/hello
+```
+
+This writes `hello/` with a `config.xml`, `index.html`, `style.css`, `app.js` and `icon.svg`. The folder's name is the
+widget's name. The id is an IRI you own; it defaults to `https://example.org/widgets/{name}`, which you should change
+before you share the widget. `new` refuses a folder that already has files in it, unless you pass `--force`. With
+`--force` it writes the template's files and leaves the others alone.
+
+## Check a widget
+
+```bash
+widgt validate hello
+widgt validate hello.wgt --json
+```
+
+`validate` takes a folder or a `.wgt`, and runs the same checks the server runs when a widget is deployed (see
+[What deployment checks](writing-widgets.md#what-deployment-checks)). A folder is packed first, so it is checked
+exactly as it would be uploaded. It also warns about features the widget asks for that are not built into every
+server. `--json` prints `{ valid, id, slug, version, errors, warnings }`.
+
+## Pack a widget
+
+```bash
+widgt pack hello              # writes hello.wgt in the current folder
+widgt pack hello -o dist      # writes dist/hello.wgt
+```
+
+Packing is reproducible: entries are sorted, paths use `/`, and timestamps are fixed, so the same files always give the
+same bytes. Files and folders whose names start with a dot, such as `.git`, are left out, and so is `build.json`. A
+widget that fails `validate` is not packed.
+
+## Deploy a widget
+
+```bash
+widgt deploy hello --server http://localhost:9000 --api-key "$KEY"
+```
+
+`deploy` checks the widget first and sends nothing if it is invalid. Then it uploads it, prints any warnings from the
+server, and prints the slug it was deployed as:
+
+```text
+Deployed hello as example-com-widgets-hello
+```
+
+`--server` defaults to the `WIDGT_SERVER` environment variable, and `--api-key` to `WIDGT_API_KEY`. Setting them once
+saves typing them on every command. The key is never printed. A server that allows anonymous management (the default
+when it runs in Development) needs no key.
+
+## Deploy on every save
+
+```bash
+widgt watch hello
+```
+
+`watch` deploys the folder, then deploys it again each time a file in it changes. It waits until nothing has changed
+for 300 ms, so an editor that saves by writing a temporary file and renaming it causes one deploy, not several. Files
+saved while a deploy is running cause one more deploy after it. If a save leaves the widget invalid, `watch` prints the
+errors and keeps going; the server keeps the last good version until the next valid save. Press Ctrl+C to stop.
+
+Pages that show the widget with live updates on (the default for [`<widgt-widget>`](host-component.md)) reload it after
+each deploy.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | It worked. |
+| 1 | The widget is invalid, the server refused it (including a wrong API key), or a folder was not usable. |
+| 2 | The command line was wrong: an unknown command or option, or a missing argument. |
+| 3 | The server could not be reached. |
+
+`widgt --help` and `widgt <command> --help` list every option.
