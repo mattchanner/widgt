@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
-// A host application embedding Widgt widgets. It shows the four things an embedding app needs:
-//   1. read the widget list from the API (cross origin, so the Widgt server must list this origin in CorsOrigins),
-//   2. embed each widget in a sandboxed iframe at the size the widget declares,
-//   3. follow the SignalR hub so the board updates when widgets are deployed, redeployed or removed,
-//   4. run the pub/sub broker, so widgets using the http://widgt.com/pubsub feature can message each other.
+// A host application embedding Widgt widgets. It reads the widget list from the API (cross origin, so the Widgt server
+// must list this origin in CorsOrigins) and puts each pinned widget on the board as a <widgt-widget> element, which
+// sizes, sandboxes, localises and live-reloads it and joins it to pub/sub. The page follows the SignalR hub itself only
+// to keep the catalogue current.
 
 const { widgtServer } = await (await fetch("config.json")).json();
 
@@ -22,6 +21,7 @@ const elements = {
 
 const storageKey = "widgt-board";
 const defaultSize = { width: 300, height: 200 };
+const widgetFor = (tile) => tile.querySelector("widgt-widget");
 
 /** Widgets the server has, by slug. */
 let widgets = new Map();
@@ -130,9 +130,17 @@ function renderBoard() {
 function createTile(slug) {
     const tile = elements.tile.content.firstElementChild.cloneNode(true);
     tile.dataset.slug = slug;
+    tile.addEventListener("widgt-updated", () => {
+        flash(tile, "Updated");
+        log(`Reloaded ${tile.dataset.name ?? slug} after a redeploy`);
+    });
+    tile.addEventListener("widgt-error", (event) => log(event.detail.message));
     tile.addEventListener("click", (event) => {
         const action = event.target.closest("[data-action]")?.dataset.action;
-        if (action === "reload") reloadTile(tile, "Reloaded");
+        if (action === "reload") {
+            widgetFor(tile).reload();
+            flash(tile, "Reloaded");
+        }
         if (action === "details") showDetails(slug);
         if (action === "remove") unpin(slug);
     });
@@ -141,18 +149,17 @@ function createTile(slug) {
 
 function updateTile(tile) {
     const widget = widgets.get(tile.dataset.slug);
-    const frame = tile.querySelector(".tile-frame");
+    const element = widgetFor(tile);
     const gone = tile.querySelector(".tile-gone");
 
     tile.classList.toggle("is-gone", !widget);
     gone.hidden = Boolean(widget);
-    frame.hidden = !widget;
+    element.hidden = !widget;
     tile.querySelector('[data-action="reload"]').disabled = !widget;
     tile.querySelector('[data-action="details"]').disabled = !widget;
 
     if (!widget) {
         tile.querySelector(".tile-name").textContent = tile.dataset.name ?? tile.dataset.slug;
-        frame.removeAttribute("src");
         return;
     }
 
@@ -166,40 +173,14 @@ function updateTile(tile) {
         ? `${width} × ${height}`
         : `${width} × ${height} (no size declared)`;
 
-    frame.title = displayName(widget);
-    frame.dataset.widgt = widget.slug;
-    const src = frameUrl(widget);
-    if (frame.dataset.src !== src) {
-        frame.dataset.src = src;
-        frame.src = src;
-    }
+    // The element loads when these change, and not otherwise, so redrawing the board doesn't restart widgets.
+    element.setAttribute("server", widgtServer);
+    element.setAttribute("slug", widget.slug);
+    if (elements.language.value) element.setAttribute("lang", elements.language.value);
+    else element.removeAttribute("lang");
 }
 
-/**
- * The widget's start page. With a language chosen, "locales/{lang}/" goes after the slug: the server then prefers that
- * language for the page and, because relative URLs keep the prefix, for every file the page loads.
- */
-function frameUrl(widget) {
-    const url = new URL(serverUrl(widget.startFilePath));
-    const language = elements.language.value;
-    if (language) {
-        const marker = `/${widget.slug}/`;
-        const at = url.pathname.indexOf(marker) + marker.length;
-        url.pathname = `${url.pathname.slice(0, at)}locales/${encodeURIComponent(language)}/${url.pathname.slice(at)}`;
-    }
-
-    return url.toString();
-}
-
-function reloadTile(tile, reason) {
-    const frame = tile.querySelector(".tile-frame");
-    if (!frame.dataset.src) return;
-
-    // Query strings are ignored by the server, so this only defeats caching of the start page.
-    const url = new URL(frame.dataset.src);
-    url.searchParams.set("v", Date.now().toString(36));
-    frame.src = url.toString();
-
+function flash(tile, reason) {
     tile.dataset.flash = reason;
     tile.classList.remove("is-flashing");
     void tile.offsetWidth;
@@ -233,7 +214,7 @@ function showDetails(slug) {
         ["Version", widget.version],
         ["Description", widget.description?.trim()],
         ["Declared size", widget.width && widget.height ? `${widget.width} × ${widget.height} pixels` : null],
-        ["Start page", frameUrl(widget)],
+        ["Start page", elements.board.querySelector(`.tile[data-slug="${CSS.escape(slug)}"] widgt-widget`)?.frame?.src],
         ["Deployed", widget.deployedAt ? new Date(widget.deployedAt).toLocaleString() : null],
     ];
 
@@ -272,27 +253,21 @@ function loadScript(src) {
     });
 }
 
-// Pub/sub between widgets. The broker must be listening before the first frame loads, or that widget's subscriptions
-// are missed. "/widgt" is the server's default Widgt:WidgetPathPrefix.
+// The <widgt-widget> element, from the Widgt server. "/widgt" is the server's default Widgt:WidgetPathPrefix.
 try {
-    await loadScript(serverUrl("/widgt/_host/pubsub.js"));
-    WidgtPubSub.createBroker({ root: elements.board });
+    await loadScript(serverUrl("/widgt/_host/widgt-widget.js"));
 } catch (error) {
-    log(`Widgets can't message each other: ${error.message}`);
+    log(`Widgets can't be shown: ${error.message}`);
 }
 
-// Live updates. Credentials are off because the board doesn't need cookies, and the server's CORS policy doesn't
-// allow them.
+// Live updates for the catalogue; the elements reload their own widgets. Credentials are off because the board
+// doesn't need cookies, and the server's CORS policy doesn't allow them.
 const hub = new signalR.HubConnectionBuilder()
     .withUrl(serverUrl("/hubs/widgt"), { withCredentials: false })
     .withAutomaticReconnect()
     .build();
 
-hub.on("WidgetDeployed", async (id, slug) => {
-    await refresh(`Deployed ${displayName(widgets.get(slug) ?? { id })}`);
-    const tile = elements.board.querySelector(`.tile[data-slug="${CSS.escape(slug)}"]`);
-    if (tile) reloadTile(tile, "Updated");
-});
+hub.on("WidgetDeployed", (id, slug) => refresh(`Deployed ${displayName(widgets.get(slug) ?? { id })}`));
 
 hub.on("WidgetUndeployed", (id, slug) => {
     const name = widgets.has(slug) ? displayName(widgets.get(slug)) : id;
