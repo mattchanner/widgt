@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2014-2026 Matt Channer
+
+namespace Widgt.AspNetCore;
+
+/// <summary>Security settings, bound from the <c>Widgt:Security</c> configuration section.</summary>
+public sealed class WidgtSecurityOptions
+{
+    /// <summary>The configuration section name.</summary>
+    public const string SectionName = "Widgt:Security";
+
+    /// <summary>The name of the CORS policy registered by <c>AddWidgt</c>.</summary>
+    public const string CorsPolicyName = "Widgt";
+
+    /// <summary>The name of the authorization policy protecting the management endpoints.</summary>
+    public const string ManagementPolicyName = "WidgtManagement";
+
+    /// <summary>
+    /// Gets or sets the API keys accepted in the <c>X-Api-Key</c> header for deploying, removing and rolling back
+    /// widgets. When empty, and <see cref="AllowAnonymousManagement"/> is false, management is disabled.
+    /// </summary>
+    public List<string> ApiKeys { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets a value indicating whether anyone may deploy and remove widgets without a key.
+    /// Only ever enable this for local development.
+    /// </summary>
+    public bool AllowAnonymousManagement { get; set; }
+
+    /// <summary>Gets or sets the origins allowed to call the API and hub from a browser. Empty means same origin only.</summary>
+    public List<string> CorsOrigins { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets a Content-Security-Policy header added to every widget file, for example
+    /// <c>sandbox allow-scripts allow-forms</c>. Empty adds none. See <c>docs/hosting-untrusted-widgets.md</c>.
+    /// </summary>
+    public string? WidgetContentSecurityPolicy { get; set; }
+}

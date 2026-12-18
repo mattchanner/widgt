@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reloads a widget page whenever that widget is redeployed. -->
+<feature>
+  <name>http://widgt.com/live-reload</name>
+  <script src="signalr.min.js" />
+  <script src="livereloader.js" />
+</feature>

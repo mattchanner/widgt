@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Data transfer objects and hub contracts shared by the Widgt server and its clients.</Description>
+  </PropertyGroup>
+</Project>
