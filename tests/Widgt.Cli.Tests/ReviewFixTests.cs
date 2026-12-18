@@ -126,10 +126,9 @@ public sealed class ReviewFixTests : IDisposable
             {
                 using var client = await listener.AcceptTcpClientAsync();
                 var stream = client.GetStream();
-                var buffer = new byte[65536];
-                var read = await stream.ReadAsync(buffer);
+                var request = await ReadRequestAsync(stream);
                 lock (requests)
-                    requests.Add(Encoding.ASCII.GetString(buffer, 0, read));
+                    requests.Add(request);
                 var reply = Encoding.ASCII.GetBytes(
                     $"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{port}/login\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                 );
@@ -253,5 +252,56 @@ public sealed class ReviewFixTests : IDisposable
             .WaitAsync(TimeSpan.FromSeconds(20));
 
         Assert.Equal(0, exitCode);
+    }
+
+    /// <summary>Reads a whole HTTP/1.1 request, body included, so replying never cuts the client off mid-send.</summary>
+    private static async Task<string> ReadRequestAsync(NetworkStream stream)
+    {
+        var received = new List<byte>();
+        var buffer = new byte[8192];
+        int headerEnd;
+        while ((headerEnd = IndexOf(received, "\r\n\r\n"u8.ToArray())) < 0)
+        {
+            var read = await stream.ReadAsync(buffer);
+            if (read == 0)
+                return Encoding.ASCII.GetString([.. received]);
+            received.AddRange(buffer.AsSpan(0, read).ToArray());
+        }
+
+        var headers = Encoding.ASCII.GetString([.. received], 0, headerEnd);
+        var length = headers
+            .Split("\r\n")
+            .Select(line => line.Split(':', 2))
+            .Where(parts =>
+                parts.Length == 2 && parts[0].Trim().Equals("Content-Length", StringComparison.OrdinalIgnoreCase)
+            )
+            .Select(parts => int.Parse(parts[1].Trim(), System.Globalization.CultureInfo.InvariantCulture))
+            .FirstOrDefault();
+        var chunked = headers.Contains("Transfer-Encoding: chunked", StringComparison.OrdinalIgnoreCase);
+        bool Complete() =>
+            chunked
+                ? IndexOf(received, "\r\n0\r\n\r\n"u8.ToArray(), headerEnd) >= 0
+                : received.Count >= headerEnd + 4 + length;
+        while (!Complete())
+        {
+            var read = await stream.ReadAsync(buffer);
+            if (read == 0)
+                break;
+            received.AddRange(buffer.AsSpan(0, read).ToArray());
+        }
+        return headers;
+    }
+
+    private static int IndexOf(List<byte> haystack, byte[] needle, int from = 0)
+    {
+        for (var i = from; i <= haystack.Count - needle.Length; i++)
+        {
+            var match = true;
+            for (var j = 0; j < needle.Length && match; j++)
+                match = haystack[i + j] == needle[j];
+            if (match)
+                return i;
+        }
+        return -1;
     }
 }

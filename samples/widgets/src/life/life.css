@@ -7,6 +7,13 @@
   font-family: "Segoe UI", system-ui, sans-serif;
 }
 
+:root[data-scheme="light"] {
+  --background: #eef5f0;
+  --grid: #d0e2d6;
+  --cell: #1f7a45;
+  --ink: #173326;
+}
+
 * { box-sizing: border-box; }
 
 html, body { height: 100%; margin: 0; }
