@@ -192,7 +192,10 @@ public class WidgetDeployerTests : IDisposable
 
         Assert.True(registry.TryGet("e-w", out var live));
         Assert.Equal("1.0", live.Widget.Version);
-        Assert.Equal("one", File.ReadAllText(Path.Combine(live.RootDirectory, "index.html")));
+        Assert.Equal(
+            "one",
+            TestPackages.WithoutRuntime(File.ReadAllText(Path.Combine(live.RootDirectory, "index.html")))
+        );
         Assert.Equal("1.0", (await repository.FindBySlugAsync("e-w"))!.Version);
         Assert.Empty(deployer.GetVersions("e-w"));
     }
@@ -217,7 +220,10 @@ public class WidgetDeployerTests : IDisposable
         var restored = await deployer.RollbackAsync("e-w");
 
         Assert.Equal("1.0", restored!.Widget.Version);
-        Assert.Equal("one", File.ReadAllText(Path.Combine(restored.RootDirectory, "index.html")));
+        Assert.Equal(
+            "one",
+            TestPackages.WithoutRuntime(File.ReadAllText(Path.Combine(restored.RootDirectory, "index.html")))
+        );
         Assert.True(registry.TryGet("e-w", out var live) && live.Widget.Version == "1.0");
 
         // The version that was rolled back is itself archived, so the rollback can be undone.
