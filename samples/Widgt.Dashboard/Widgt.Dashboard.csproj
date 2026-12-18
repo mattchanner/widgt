@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <Description>A sample dashboard on its own origin that embeds widgets from a Widgt server.</Description>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+</Project>

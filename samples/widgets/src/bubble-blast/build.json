@@ -1,0 +1,7 @@
+{
+  "repository": "https://github.com/mattchanner/bubble-blast-clone",
+  "commit": "789fb8c074881faf3f46b512429c2533322b4609",
+  "commands": ["npm ci --no-audit --no-fund", "npm run build"],
+  "output": "build",
+  "include": ["LICENSE"]
+}

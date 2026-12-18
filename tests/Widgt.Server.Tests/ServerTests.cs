@@ -287,6 +287,52 @@ public class ServerTests
         });
     }
 
+    [Test]
+    public async Task A_language_in_the_url_wins_over_accept_language_and_falls_back_per_file()
+    {
+        var package = TestPackages.Create(new Dictionary<string, string>
+        {
+            ["config.xml"] = TestPackages.Manifest("http://e/urllang"),
+            ["index.html"] = "root page",
+            ["app.js"] = "root script",
+            ["locales/fr/index.html"] = "page fr",
+            ["locales/en-gb/index.html"] = "page en-gb",
+        });
+        await Deploy(package);
+        using var client = factory.CreateClient();
+
+        async Task<string> Get(string path)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"/widgt/e-urllang/{path}");
+            request.Headers.Add("Accept-Language", "en-GB");
+            using var response = await client.SendAsync(request);
+            return response.IsSuccessStatusCode ? await response.Content.ReadAsStringAsync() : $"{(int)response.StatusCode}";
+        }
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(await Get("index.html"), Is.EqualTo("page en-gb"), "no prefix: the browser's language");
+            Assert.That(await Get("locales/fr/index.html"), Is.EqualTo("page fr"));
+            Assert.That(await Get("locales/fr-CA/index.html"), Is.EqualTo("page fr"), "fr-ca falls back to fr");
+            Assert.That(await Get("locales/fr/app.js"), Is.EqualTo("root script"), "files without a French copy fall back");
+            Assert.That(await Get("locales/de/index.html"), Is.EqualTo("page en-gb"), "then Accept-Language applies");
+            Assert.That(await Get("locales/fr/missing.js"), Is.EqualTo("404"));
+            Assert.That(await Get("locales/fr/..%2F..%2F..%2Fsecret.txt"), Is.Not.EqualTo("top secret"));
+        });
+    }
+
+    [Test]
+    public async Task The_start_page_redirect_keeps_the_language_in_the_url()
+    {
+        await Deploy(TestPackages.Simple("http://e/langstart"));
+        using var client = factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        using var response = await client.GetAsync("/widgt/e-langstart/locales/fr/");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(response.Headers.Location?.ToString(), Is.EqualTo("/widgt/e-langstart/locales/fr/index.html"));
+    }
+
     [TestCase("/widgt/e-traversal/..%2F..%2Fsecret.txt")]
     [TestCase("/widgt/e-traversal/%2E%2E/%2E%2E/secret.txt")]
     [TestCase("/widgt/e-traversal/..%5C..%5Csecret.txt")]
@@ -540,6 +586,92 @@ public class SmoltScriptingTests
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), string.Join("\n", factory.Logs));
         Assert.That(body, Is.EqualTo("method: POST\npath: api/echo\nbody: hello\nparam a: 1\nparam b: 2"));
+    }
+
+    [Test]
+    public void Every_shipped_feature_script_compiles_cleanly()
+    {
+        var scripts = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "features"), "*.smolt", SearchOption.AllDirectories);
+        Assert.That(scripts, Is.Not.Empty);
+
+        Assert.Multiple(() =>
+        {
+            foreach (var script in scripts)
+            {
+                var compiled = Smolt.SmoltLang.Compile(File.ReadAllText(script), script);
+                Assert.That(compiled.Diagnostics.Select(d => $"{d.Line}:{d.Column} {d.Message}"), Is.Empty, Path.GetFileName(script));
+            }
+        });
+    }
+
+    [Test]
+    public async Task The_proverbs_sample_widget_gets_proverbs_from_its_feature()
+    {
+        var package = Path.Combine(RepositoryRoot(), "samples", "widgets", "proverbs.wgt");
+        using var server = factory.WithWebHostBuilder(b => b.UseSetting("Widgt:FeatureDirectory", Path.Combine(AppContext.BaseDirectory, "features")));
+        using (var admin = server.CreateClient())
+        {
+            admin.DefaultRequestHeaders.Add(WidgtProtocol.ApiKeyHeader, WidgtServerFactory.ApiKey);
+            await using var stream = File.OpenRead(package);
+            using var deploy = await admin.PostAsync("/api/widgt", WidgtServerFactory.Upload(stream));
+            Assert.That(deploy.StatusCode, Is.EqualTo(HttpStatusCode.Created), await deploy.Content.ReadAsStringAsync());
+        }
+
+        using var client = server.CreateClient();
+        using var first = await client.GetFromJsonAsync<JsonDocument>("/widgt/example-org-widgt-proverbs/api/proverb");
+        var index = first!.RootElement.GetProperty("index").GetInt32();
+        Assert.That(first.RootElement.GetProperty("text").GetString(), Is.Not.Empty);
+
+        // A language in the URL (as the dashboard adds) still reaches the feature.
+        using var french = await client.GetAsync("/widgt/example-org-widgt-proverbs/locales/fr/api/proverb");
+        Assert.That(french.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        // ?not= never returns the same proverb twice in a row.
+        for (var i = 0; i < 20; i++)
+        {
+            using var next = await client.GetFromJsonAsync<JsonDocument>($"/widgt/example-org-widgt-proverbs/api/proverb?not={index}");
+            Assert.That(next!.RootElement.GetProperty("index").GetInt32(), Is.Not.EqualTo(index));
+        }
+    }
+
+    [Test]
+    public void Sample_widget_packages_match_their_sources()
+    {
+        // The .wgt files are committed so the demo needs no build tools; this catches a source edit without a repack
+        // (dotnet run samples/widgets/pack.cs).
+        var widgets = Path.Combine(RepositoryRoot(), "samples", "widgets");
+        Assert.Multiple(() =>
+        {
+            foreach (var source in Directory.GetDirectories(Path.Combine(widgets, "src")))
+            {
+                var name = Path.GetFileName(source);
+                using var package = ZipFile.OpenRead(Path.Combine(widgets, name + ".wgt"));
+                foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+                {
+                    var entryName = Path.GetRelativePath(source, file).Replace('\\', '/');
+                    if (entryName == "build.json") continue;
+
+                    var entry = package.GetEntry(entryName);
+                    Assert.That(entry, Is.Not.Null, $"{name}.wgt has no {entryName}");
+                    if (entry is null) continue;
+
+                    using var stream = entry.Open();
+                    using var copy = new MemoryStream();
+                    stream.CopyTo(copy);
+                    Assert.That(copy.ToArray(), Is.EqualTo(File.ReadAllBytes(file)), $"{name}.wgt has an old {entryName}");
+                }
+            }
+        });
+    }
+
+    private static string RepositoryRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "Widgt.slnx"))) return directory.FullName;
+        }
+
+        throw new InvalidOperationException("Could not find the repository root.");
     }
 
     [Test]
