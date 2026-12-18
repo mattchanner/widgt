@@ -7,7 +7,7 @@ namespace Widgt.Browser.Tests;
 
 /// <summary>
 /// One headless Chromium shared by the browser tests. When Chromium is not installed the tests are skipped, not failed,
-/// so <c>dotnet test</c> works on a fresh clone.
+/// so <c>dotnet test</c> works on a fresh clone; on CI (the <c>CI</c> variable is set) they fail instead.
 /// </summary>
 public sealed class BrowserFixture : IAsyncLifetime
 {
@@ -33,10 +33,14 @@ public sealed class BrowserFixture : IAsyncLifetime
     {
         if (browser is null)
         {
-            Assert.Skip(
-                "Chromium is not installed: pwsh tests/Widgt.Browser.Tests/bin/<config>/net10.0/playwright.ps1 install chromium"
-                    + $" ({unavailable?.Split('\n')[0]})"
-            );
+            var message =
+                "Chromium could not be launched (install it with: pwsh tests/Widgt.Browser.Tests/bin/<config>/net10.0/"
+                + $"playwright.ps1 install chromium): {unavailable?.Split('\n')[0]}";
+
+            // CI installs Chromium, so a launch failure there is a broken setup, not a machine without a browser.
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CI")))
+                Assert.Fail(message);
+            Assert.Skip(message);
         }
 
         var context = await browser.NewContextAsync();
