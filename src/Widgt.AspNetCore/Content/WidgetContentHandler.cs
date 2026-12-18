@@ -29,6 +29,11 @@ internal sealed partial class WidgetContentHandler(
 
         path ??= string.Empty;
 
+        // "locales/{lang}/..." chooses the language in the URL, ahead of Accept-Language. Relative URLs inside the page
+        // keep the prefix, so a host can show a whole widget, server side features included, in a language other than
+        // the browser's.
+        var urlLocale = SplitLocalePrefix(ref path, out var localePrefix);
+
         if (await TryRunServerFeatureAsync(context, widget, path)) return TypedResults.Empty;
 
         if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
@@ -37,10 +42,14 @@ internal sealed partial class WidgetContentHandler(
         }
 
         var locales = LocaleName.ParseLanguageHeader(context.Request.Headers.AcceptLanguage);
+        if (urlLocale is not null)
+        {
+            locales = [.. WithParents(urlLocale), .. locales];
+        }
 
         if (path.Length == 0)
         {
-            return StartFileRedirect(widget, locales);
+            return StartFileRedirect(widget, locales, localePrefix);
         }
 
         var file = Localizr.ResolveFile(widget.RootDirectory, path, locales);
@@ -49,13 +58,45 @@ internal sealed partial class WidgetContentHandler(
         return StaticFileResults.File(context, file, security.CurrentValue.WidgetContentSecurityPolicy, variesByLanguage: true);
     }
 
-    private IResult StartFileRedirect(WidgetModel widget, IReadOnlyList<LocaleName> locales)
+    private IResult StartFileRedirect(WidgetModel widget, IReadOnlyList<LocaleName> locales, string localePrefix)
     {
         var locale = locales.FirstOrDefault() ?? WidgtApi.FallbackLocale(widget.Widget);
         var start = widget.Widget.LocalizedTo(locale).Contents.FirstOrDefault();
         if (start is null) return TypedResults.NotFound();
 
-        return TypedResults.Redirect(WidgtApi.WidgetFileUrl(options.Value, widget.Slug, start.Src));
+        return TypedResults.Redirect(WidgtApi.WidgetFileUrl(options.Value, widget.Slug, localePrefix + start.Src));
+    }
+
+    /// <summary>
+    /// Removes a leading <c>locales/{lang}/</c> from <paramref name="path"/> and returns the language, or returns null and
+    /// leaves the path alone when there is no well formed language there.
+    /// </summary>
+    private static LocaleName? SplitLocalePrefix(ref string path, out string prefix)
+    {
+        prefix = string.Empty;
+        var folder = Localizr.LocaleFolderName + "/";
+        if (!path.StartsWith(folder, StringComparison.OrdinalIgnoreCase)) return null;
+
+        var end = path.IndexOf('/', folder.Length);
+        var tag = end < 0 ? path[folder.Length..] : path[folder.Length..end];
+        if (!LocaleName.TryParse(tag, out var locale) || locale is null) return null;
+
+        prefix = $"{folder}{tag}/";
+        path = end < 0 ? string.Empty : path[(end + 1)..];
+        return locale;
+    }
+
+    /// <summary>"fr-ca" also falls back to "fr".</summary>
+    private static IEnumerable<LocaleName> WithParents(LocaleName locale)
+    {
+        var value = locale.Value;
+        while (true)
+        {
+            yield return new LocaleName(value);
+            var dash = value.LastIndexOf('-');
+            if (dash <= 0) yield break;
+            value = value[..dash];
+        }
     }
 
     private async Task<bool> TryRunServerFeatureAsync(HttpContext context, WidgetModel widget, string path)
@@ -87,7 +128,7 @@ internal sealed partial class WidgetContentHandler(
                     .GroupBy(p => p.Name, StringComparer.Ordinal)
                     .ToDictionary(g => g.Key, g => g.First().Value, StringComparer.Ordinal);
 
-                if (await handler.HandleAsync(context, new ServerFeatureInvocation(widget, feature, include, script, parameters)))
+                if (await handler.HandleAsync(context, new ServerFeatureInvocation(widget, feature, include, script, parameters, path)))
                 {
                     return true;
                 }

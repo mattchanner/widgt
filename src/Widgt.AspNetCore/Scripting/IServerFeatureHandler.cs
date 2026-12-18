@@ -13,12 +13,14 @@ namespace Widgt.AspNetCore.Scripting;
 /// <param name="Include">The middleware include that matched.</param>
 /// <param name="ScriptPath">The absolute path of the script, already checked to be inside the feature directory.</param>
 /// <param name="Parameters">The parameters the widget passed to the feature in its manifest.</param>
+/// <param name="Path">The path inside the widget, for example <c>api/items</c>, without any <c>locales/{lang}/</c> prefix.</param>
 public sealed record ServerFeatureInvocation(
     WidgetModel Widget,
     FeatureDefinition Feature,
     FeatureInclude Include,
     string ScriptPath,
-    IReadOnlyDictionary<string, string> Parameters);
+    IReadOnlyDictionary<string, string> Parameters,
+    string Path);
 
 /// <summary>
 /// Runs server side feature scripts (<c>&lt;middleware&gt;</c> includes). None is registered by default, so server side

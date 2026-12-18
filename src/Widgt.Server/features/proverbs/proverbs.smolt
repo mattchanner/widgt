@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: MIT
+// GET api/proverb[?not=N] returns { index, total, text, origin }, never repeating proverb N.
+
+let proverbs = [
+    { text: "A smooth sea never made a skilled sailor.", origin: "English" },
+    { text: "Fall seven times, stand up eight.", origin: "Japanese" },
+    { text: "Little by little, the bird builds its nest.", origin: "French" },
+    { text: "When the wind of change blows, some build walls and others build windmills.", origin: "Chinese" },
+    { text: "If you want to go fast, go alone. If you want to go far, go together.", origin: "African" },
+    { text: "The morning hour has gold in its mouth.", origin: "German" },
+    { text: "Measure twice, cut once.", origin: "English" },
+    { text: "He who asks is a fool for five minutes; he who does not ask stays a fool for ever.", origin: "Chinese" },
+    { text: "Many hands make light work.", origin: "English" },
+    { text: "Slowly, slowly, the egg will walk.", origin: "Ethiopian" },
+    { text: "Rome was not built in a day.", origin: "Latin" },
+    { text: "Where there is a will, there is a way.", origin: "English" },
+]
+
+fun invoke(request, response, params) {
+    if (request.method != "GET") {
+        response.statusCode = 405
+        return true
+    }
+
+    let previous = request.query["not"]
+    let index = Random.between(0, proverbs.count - 1)
+    if (previous != nil and str(index) == previous) {
+        index = (index + 1) % proverbs.count
+    }
+
+    let proverb = proverbs[index]
+    response.contentType = "application/json"
+    response.headers["Cache-Control"] = "no-store"
+    response.write(Json.stringify({ index: index, total: proverbs.count, text: proverb.text, origin: proverb.origin }))
+    return true
+}

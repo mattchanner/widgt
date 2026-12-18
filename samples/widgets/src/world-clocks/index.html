@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>World clocks</title>
+  <link rel="stylesheet" href="clocks.css">
+</head>
+<body>
+  <main id="clocks" class="clocks"></main>
+  <template id="clock">
+    <section class="clock">
+      <svg class="face" viewBox="-50 -50 100 100" aria-hidden="true">
+        <circle class="dial" r="47"/>
+        <g class="ticks"></g>
+        <line class="hand hour" y2="-24"/>
+        <line class="hand minute" y2="-36"/>
+        <line class="hand second" y1="8" y2="-38"/>
+        <circle class="pin" r="3"/>
+      </svg>
+      <div class="text">
+        <h2 class="city"></h2>
+        <p class="time"></p>
+        <p class="when"></p>
+      </div>
+    </section>
+  </template>
+  <!-- strings.js is localized: the server serves locales/{lang}/strings.js when the language has one. -->
+  <script src="strings.js"></script>
+  <script src="clocks.js"></script>
+</body>
+</html>

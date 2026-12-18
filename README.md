@@ -10,7 +10,8 @@ Built on .NET 10 and ASP.NET Core. Version 2 is a rewrite of the original 2014 O
 ## Features
 
 - **Manifest localization**: `xml:lang` elements in `config.xml` are matched against `Accept-Language`.
-- **Folder localization**: `locales/{lang}/…` copies of files are served in preference to the originals.
+- **Folder localization**: `locales/{lang}/…` copies of files are served in preference to the originals. A host can
+  choose the language in the URL (`/widgt/{slug}/locales/fr/…`) instead of relying on the browser's.
 - **Features**: client side libraries registered once on the server (`features/{name}/feature.xml`) and injected into
   every widget that asks for them, plus optional sandboxed server side features written in [Smolt](https://smolt-lang.org/).
 - **Live notifications**: a SignalR hub announces deployments, so pages and apps can reload widgets automatically.
@@ -24,12 +25,12 @@ Built on .NET 10 and ASP.NET Core. Version 2 is a rewrite of the original 2014 O
 dotnet run --project src/Widgt.Server --launch-profile http
 ```
 
-Open <http://localhost:9000>. In Development the sample widgets in `samples/widgets` are deployed at start up and
+Open <http://localhost:9000>. In Development the [sample widgets](samples/widgets/README.md) are deployed at start up and
 management is open to anyone. Outside Development, management needs an API key:
 
 ```bash
 export Widgt__Security__ApiKeys__0="$(openssl rand -hex 32)"
-curl -H "X-Api-Key: $Widgt__Security__ApiKeys__0" -F "widget=@samples/widgets/helloworld.wgt" http://localhost:9000/api/widgt
+curl -H "X-Api-Key: $Widgt__Security__ApiKeys__0" -F "widget=@samples/widgets/life.wgt" http://localhost:9000/api/widgt
 ```
 
 ### Docker
@@ -60,7 +61,22 @@ Errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457). A
 
 A widget's **slug** is derived from its id: `http://example.com/widgets/Hello` becomes `example-com-widgets-hello`.
 
-`Widgt.Client` wraps the API and hub for .NET callers; `samples/Widgt.Embedding` is a WinForms + WebView2 example.
+`Widgt.Client` wraps the API and hub for .NET callers.
+
+### Embedding widgets in your own app
+
+`samples/Widgt.Dashboard` is a small web app on its own origin that does what an embedding application needs to:
+it reads the widget list from the API (localized with `Accept-Language`), pins widgets to a board in sandboxed
+`<iframe>`s at the size each declares, and follows the hub so tiles reload when a widget is redeployed and show when it
+is removed. Run it next to the server:
+
+```bash
+dotnet run --project src/Widgt.Server --launch-profile http        # http://localhost:9000
+dotnet run --project samples/Widgt.Dashboard --launch-profile http # http://localhost:9010
+```
+
+The Development settings already list `http://localhost:9010` in `Widgt:Security:CorsOrigins`; add your own app's
+origin there in other environments.
 
 ## Configuration
 

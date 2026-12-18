@@ -105,7 +105,7 @@ public sealed partial class SmoltFeatureHandler(ILogger<SmoltFeatureHandler> log
         ArgumentNullException.ThrowIfNull(invocation);
 
         var limits = options.Value;
-        var request = await ReadRequestAsync(context, limits.MaxRequestBodyBytes);
+        var request = await ReadRequestAsync(context, invocation.Path, limits.MaxRequestBodyBytes);
         if (request is null)
         {
             context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
@@ -203,7 +203,7 @@ public sealed partial class SmoltFeatureHandler(ILogger<SmoltFeatureHandler> log
         _ => LogLevel.Error,
     };
 
-    private static async Task<ScriptRequest?> ReadRequestAsync(HttpContext context, int maxBodyBytes)
+    private static async Task<ScriptRequest?> ReadRequestAsync(HttpContext context, string path, int maxBodyBytes)
     {
         var httpRequest = context.Request;
         if (httpRequest.ContentLength > maxBodyBytes) return null;
@@ -217,12 +217,10 @@ public sealed partial class SmoltFeatureHandler(ILogger<SmoltFeatureHandler> log
             body.Write(buffer, 0, read);
         }
 
-        var routePath = httpRequest.RouteValues.TryGetValue("path", out var value) ? value as string : null;
-
         return new ScriptRequest
         {
             Method = httpRequest.Method,
-            Path = routePath ?? string.Empty,
+            Path = path,
             Query = httpRequest.Query.ToDictionary(q => q.Key, q => q.Value.ToString(), StringComparer.OrdinalIgnoreCase),
             Headers = httpRequest.Headers.ToDictionary(h => h.Key, h => h.Value.ToString(), StringComparer.OrdinalIgnoreCase),
             Body = Encoding.UTF8.GetString(body.GetBuffer(), 0, (int)body.Length),

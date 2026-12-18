@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A server side feature used by the Proverbs sample widget: GET {widget URL}/api/proverb returns a random proverb as
+  JSON. Needs Smolt scripting (Widgt:Scripting:Smolt = true).
+-->
+<feature>
+  <name>proverbs</name>
+  <middleware src="proverbs.smolt" path="api/proverb" />
+</feature>
