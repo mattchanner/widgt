@@ -26,7 +26,7 @@ for any [embedding app](embedding.md#list-the-widgets). The script itself loads 
 | `width`, `height` | A size in pixels, instead of the manifest's. Without either, the widget gets 300 × 200. |
 | `sandbox` | The frame's sandbox. The default is `allow-scripts allow-same-origin allow-forms allow-popups`. |
 | `live` | `live="false"` stops the element following redeployments and removals. |
-| `min-width`, `min-height`, `max-width`, `max-height` | Limits for a widget that [resizes itself](pubsub.md#asking-the-host). The minimums are 50 unless set; there is no maximum unless set. |
+| `min-width`, `min-height`, `max-width`, `max-height` | Limits for a widget that [resizes itself](pubsub.md#asking-the-host). The minimums are 50 unless set; the maximums are the window's size unless set. A new widget (another `slug`) starts from its own size again. |
 | `theme`, `accent` | What `widgt.host.theme()` tells widgets: `theme` is `light` or `dark` (without it, the browser's colour scheme), and `accent` a colour. The page's theme is its first element's; changing it tells every widget on the page. |
 
 The element is `inline-block`, and the frame fills it, so your own CSS can size and place the element like an image.

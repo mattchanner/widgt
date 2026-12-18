@@ -327,6 +327,8 @@ public class HostRequestTests(LiveServer server, BrowserFixture browser)
         var target = new Uri(server.BaseAddress, "test-host/opened.html").ToString();
         server.WriteHostPage("opened.html", "<!DOCTYPE html><title>Opened</title>");
 
+        // A widget opens links on its own click: the click gives its element focus.
+        await page.Locator("widgt-widget").Locator("iframe").ClickAsync();
         var opened = page.Context.WaitForPageAsync();
         var result = await RequestAsync(
             widgets[0],
@@ -416,5 +418,104 @@ public class HostRequestTests(LiveServer server, BrowserFixture browser)
         await widgets[0].WaitForFunctionAsync("document.documentElement.dataset.scheme === 'light'");
         await page.Locator("widgt-widget").EvaluateAsync("e => e.setAttribute('theme', 'dark')");
         await widgets[0].WaitForFunctionAsync("document.documentElement.dataset.scheme === 'dark'");
+    }
+
+    // ---- Review fixes ----
+
+    [Fact]
+    public async Task A_widget_cannot_publish_on_a_host_topic()
+    {
+        var a = await DeployWidgetAsync("http://e/host-spoofer");
+        var b = await DeployWidgetAsync("http://e/host-listener");
+        var (page, widgets) = await ComponentsAsync(Component(a), Component(b, """theme="light" """));
+        await widgets[1]
+            .EvaluateAsync(
+                "() => { window.themes = []; widgt.pubsub.subscribe('host.theme', t => window.themes.push(t)); }"
+            );
+
+        await widgets[0].EvaluateAsync("() => widgt.pubsub.publish('host.theme', { scheme: 'fake' })");
+        await page.Locator("widgt-widget").First.EvaluateAsync("e => e.setAttribute('theme', 'dark')");
+        await widgets[1].WaitForFunctionAsync("window.themes.length > 0");
+
+        Assert.DoesNotContain("fake", await widgets[1].EvaluateAsync<string>("JSON.stringify(window.themes)"));
+    }
+
+    [Fact]
+    public async Task Open_link_needs_the_widget_to_have_focus()
+    {
+        var slug = await DeployWidgetAsync("http://e/host-unfocused");
+        var (_, widgets) = await ComponentsAsync(Component(slug));
+
+        Assert.Equal(
+            "error: A widget can only open a link while it has focus.",
+            await RequestAsync(widgets[0], """widgt.host.openLink("https://example.com/")""")
+        );
+    }
+
+    [Fact]
+    public async Task Open_link_needs_a_sandbox_that_allows_popups()
+    {
+        var slug = await DeployWidgetAsync("http://e/host-nopopups");
+        var (page, widgets) = await ComponentsAsync(Component(slug, """sandbox="allow-scripts allow-same-origin" """));
+        await page.Locator("widgt-widget").Locator("iframe").ClickAsync();
+
+        Assert.Equal(
+            "error: This widget's sandbox does not allow it to open links.",
+            await RequestAsync(widgets[0], """widgt.host.openLink("https://example.com/")""")
+        );
+    }
+
+    [Fact]
+    public async Task Open_link_from_a_frame_outside_a_component_is_refused()
+    {
+        var slug = await DeployWidgetAsync();
+        var (_, widget) = await HostAsync(slug, "");
+        await widget.Page.AddScriptTagAsync(new() { Url = "/widgt/_host/widgt-widget.js" });
+
+        Assert.Equal(
+            "error: Only a widget in a <widgt-widget> element can open links.",
+            await RequestAsync(widget, """widgt.host.openLink("https://example.com/")""")
+        );
+    }
+
+    [Fact]
+    public async Task Resize_is_limited_to_the_window_by_default()
+    {
+        var slug = await DeployWidgetAsync("http://e/host-huge");
+        var (page, widgets) = await ComponentsAsync(Component(slug));
+        var window = await page.EvaluateAsync<int[]>("[innerWidth, innerHeight]");
+
+        var result = await RequestAsync(widgets[0], "widgt.host.resize({ width: 1e7, height: 1e7 })");
+
+        Assert.Equal($$"""ok: {"width":{{window[0]}},"height":{{window[1]}}}""", result);
+    }
+
+    [Fact]
+    public async Task A_new_widget_forgets_the_size_the_last_one_asked_for()
+    {
+        var first = await DeployWidgetAsync("http://e/host-asker");
+        var second = await DeployWidgetAsync("http://e/host-next");
+        var (page, widgets) = await ComponentsAsync(Component(first));
+        await RequestAsync(widgets[0], "widgt.host.resize({ height: 400 })");
+
+        await page.Locator("widgt-widget").EvaluateAsync($"e => e.setAttribute('slug', '{second}')");
+
+        await Microsoft
+            .Playwright.Assertions.Expect(page.Locator("widgt-widget").Locator("iframe"))
+            .ToHaveAttributeAsync("src", new System.Text.RegularExpressions.Regex(second));
+        Assert.Equal((300, 200), await SizeAsync(page));
+    }
+
+    [Fact]
+    public async Task A_height_request_leaves_the_width_to_the_attribute()
+    {
+        var slug = await DeployWidgetAsync("http://e/host-height");
+        var (page, widgets) = await ComponentsAsync(Component(slug));
+        await RequestAsync(widgets[0], "widgt.host.resize({ height: 260 })");
+
+        await page.Locator("widgt-widget").EvaluateAsync("e => e.setAttribute('height', '210')");
+        await page.Locator("widgt-widget").EvaluateAsync("e => e.setAttribute('width', '350')");
+
+        Assert.Equal((350, 210), await SizeAsync(page));
     }
 }

@@ -111,7 +111,7 @@
       if (!element) throw new Error("Only a widget in a <widgt-widget> element can be resized.");
       return element[resizeRequest](params || {});
     });
-    broker.handle("openLink", (params) => {
+    broker.handle("openLink", (params, { frame }) => {
       const url = params && params.url;
       let parsed = null;
       try {
@@ -123,6 +123,15 @@
       if (!parsed || (parsed.protocol !== "http:" && parsed.protocol !== "https:")) {
         throw new Error("Only http and https links can be opened.");
       }
+      const element = elementOf(frame);
+      if (!element) throw new Error("Only a widget in a <widgt-widget> element can open links.");
+      // The page opens the tab, so it applies what the widget's own sandbox would have allowed.
+      const sandbox = frame.getAttribute("sandbox");
+      if (sandbox !== null && !/(^|\s)allow-popups(\s|$)/.test(sandbox)) {
+        throw new Error("This widget's sandbox does not allow it to open links.");
+      }
+      // A click anywhere on the page lets the page open a tab; only a click in this widget should let it.
+      if (document.activeElement !== element) throw new Error("A widget can only open a link while it has focus.");
       window.open(parsed.href, "_blank", "noopener,noreferrer");
     });
     broker.handle("theme", () => currentTheme());
@@ -313,6 +322,7 @@
     }
 
     #applyResizes() {
+      if (!this.#resizes) return;
       const { width, height, answers } = this.#resizes;
       this.#resizes = null;
       const current = this.#currentSize();
@@ -320,15 +330,29 @@
         width: this.#clamp(width ?? current.width, "width"),
         height: this.#clamp(height ?? current.height, "height"),
       };
-      this.#requested = size;
+      // Only the dimensions asked for are kept: the other still follows the attribute or the manifest.
+      if (width !== null) this.#requested.width = size.width;
+      if (height !== null) this.#requested.height = size.height;
       this.#applySize();
       answers.forEach((answer) => answer(size));
       this.#emit("widgt-resize", { width: size.width, height: size.height });
     }
 
+    #forgetResizes() {
+      this.#requested = { width: null, height: null };
+      if (this.#resizes) {
+        const answers = this.#resizes.answers;
+        this.#resizes = null;
+        const size = this.#currentSize();
+        answers.forEach((answer) => answer(size));
+      }
+    }
+
     #clamp(value, dimension) {
       const minimum = positive(this.getAttribute(`min-${dimension}`)) ?? defaultMinimum;
-      const maximum = positive(this.getAttribute(`max-${dimension}`)) ?? Infinity;
+      // Without a limit of its own, a widget may grow to the window's size and no further.
+      const maximum =
+        positive(this.getAttribute(`max-${dimension}`)) ?? (dimension === "width" ? window.innerWidth : window.innerHeight);
       return Math.round(Math.min(Math.max(value, minimum), Math.max(minimum, maximum)));
     }
 
@@ -482,6 +506,8 @@
     }
 
     #show(widget, base, updated) {
+      // A different widget starts from its own size, not the one the last widget asked for.
+      if (this.#widget?.slug !== widget.slug) this.#forgetResizes();
       this.#widget = widget;
       this.#applySize();
       this.#root.querySelector(".note")?.remove();
