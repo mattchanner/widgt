@@ -9,6 +9,8 @@ updates:
         patterns: ["Microsoft.AspNetCore.*", "Microsoft.EntityFrameworkCore.*", "Microsoft.Extensions.*"]
       test:
         patterns: ["xunit*", "Microsoft.Testing.*"]
+      opentelemetry:
+        patterns: ["OpenTelemetry*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
