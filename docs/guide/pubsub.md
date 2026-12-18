@@ -68,7 +68,7 @@ Every iframe in the page takes part. `createBroker` takes these options, all opt
 | --- | --- |
 | `root` | Only iframes inside this element take part. Defaults to the whole document. |
 | `name(frame)` | The name a widget's messages carry as `from`. Defaults to the frame's `data-widgt` attribute, then its `title`, then its URL. |
-| `allow({ action, topic, widget, frame })` | Return `false` to refuse. `action` is `"publish"` or `"subscribe"`. Defaults to allowing everything. |
+| `allow({ action, topic, method, widget, frame })` | Return `false` to refuse. `action` is `"publish"`, `"subscribe"` or `"request"` (with `method` set). Defaults to allowing everything. |
 | `onMessage({ topic, data, from })` | Called for every message, for example to log them. |
 
 The page can take part too:
@@ -94,6 +94,50 @@ The broker only accepts messages from iframes in the page. It checks that each m
 frame was loaded from, and posts messages to that origin. A widget in a sandbox without `allow-same-origin` has no
 origin of its own, so the broker posts to it with `"*"`.
 
+## Asking the host
+
+A widget can also ask the page that hosts it for something, and get an answer. The page decides: nothing happens
+unless it has a handler for what was asked.
+
+```js
+// In a widget with the http://widgt.com/pubsub feature
+const size = await widgt.host.resize({ height: 400 });  // { width, height }: the size the host applied
+await widgt.host.openLink("https://example.com/");      // opens in a new tab
+const theme = await widgt.host.theme();                 // { scheme: "light" | "dark", accent? }
+widgt.pubsub.subscribe("host.theme", (theme) => { /* the host's theme changed */ });
+
+const answer = await widgt.host.request("calendar.today", { zone: "UTC" });  // anything the page handles
+```
+
+Each call returns a promise. It rejects with the host's error message, or with `The host did not answer resize.`
+after 10 seconds (an old host page, or one with no broker), or at once with `This widget is not on a Widgt host page.`
+when the widget is opened on its own. Call `openLink` from a click: browsers only let a page open a tab soon after the
+person did something.
+
+### Built-in answers
+
+[`<widgt-widget>`](host-component.md) answers the three built-in requests:
+
+| Request | What the element does |
+| --- | --- |
+| `resize` | Sets its size, kept between its `min-width`/`min-height` (50 unless set) and `max-width`/`max-height` attributes, in whole pixels, then fires `widgt-resize`. A dimension left out keeps its size. Many requests at once are applied once per animation frame, and each is answered with the size applied. |
+| `openLink` | Opens `http:` and `https:` links in a new tab, with `noopener` and `noreferrer`. Anything else, including relative links, is refused: `Only http and https links can be opened.` |
+| `theme` | `scheme` is the first element's `theme` attribute (`light` or `dark`), else the browser's colour scheme. `accent` is its `accent` attribute, when it has one. Changes are published on `host.theme`. |
+
+A plain page with its own broker answers nothing until it registers handlers.
+
+### Answering requests yourself
+
+```js
+const stop = broker.handle("calendar.today", (params, { widget, frame }) => {
+  return { date: new Date().toISOString().slice(0, 10) };   // or a promise
+});
+```
+
+The handler's result, or what its promise resolves to, is the answer; a throw or a rejection is sent back as the error.
+There is one handler per method: registering another replaces it, so a page using `<widgt-widget>` can replace the
+built-in ones through `WidgtHost.broker.handle(...)`. `allow` is asked first, with `action: "request"`.
+
 ## Try it
 
 The [dashboard sample](embedding.md#the-dashboard-sample) runs the broker. Pin **Game of Life** and **Messages**:
@@ -113,3 +157,5 @@ You only need this to write your own broker or widget script. Every message is a
 | Widget to host | `subscribe`, `unsubscribe` | `topic` |
 | Widget to host | `publish` | `topic`, `data` |
 | Host to widget | `message` | `topic`, `data`, `from` |
+| Widget to host | `request` | `id` (a string the widget chooses), `method`, `params` |
+| Host to widget | `response` | `id`, and `result` or `error: { message }` |
