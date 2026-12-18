@@ -86,9 +86,10 @@ that expands to something huge is stopped early.
 | `Security:AllowAnonymousManagement` | `false` | Lets anyone manage widgets without a key. On in Development only. |
 | `Security:CorsOrigins` | none | Browser origins that may call the API and hub, such as `https://app.example.com`. `*` allows any. |
 | `Security:WidgetContentSecurityPolicy` | none | A `Content-Security-Policy` header for every widget file. |
+| `Security:EnforceAccessRequests` | `false` | Limits each widget to its own server and the origins in its `<access>` elements. |
 
 Keep API keys out of source control: use environment variables, user secrets in development, or your platform's
-secret store. [Hosting untrusted widgets](hosting-untrusted-widgets.md) explains the CSP setting.
+secret store. [Hosting untrusted widgets](hosting-untrusted-widgets.md) explains both CSP settings.
 
 ## Scripting
 
