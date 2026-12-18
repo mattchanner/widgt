@@ -181,6 +181,7 @@ public sealed partial class WidgetDeployer(
                 WidgetStore.MoveDirectory(store.LiveDirectory(slug), trash);
             WidgetStore.DeleteQuietly(trash);
             WidgetStore.DeleteQuietly(store.VersionsDirectory(slug));
+            store.DeleteLocalRevision(slug);
 
             LogUndeployed(slug);
             if (model is not null)
@@ -267,8 +268,19 @@ public sealed partial class WidgetDeployer(
         var live = store.LiveDirectory(widget.Slug);
         string? archivedVersion = null;
 
+        // The outgoing copy is archived under its own revision, so a version's id is the revision it was live as.
+        var outgoing =
+            registry.TryGet(widget.Slug, out var current) && current.Widget.Revision.Length > 0
+                ? current.Widget.Revision
+                : store.ReadLocalRevision(widget.Slug);
+        widget.Revision = store.NewRevision(widget.Slug, clock.GetUtcNow());
+
         if (Directory.Exists(live))
-            archivedVersion = store.ArchiveLive(widget.Slug, clock.GetUtcNow());
+        {
+            archivedVersion = string.IsNullOrEmpty(outgoing)
+                ? store.ArchiveLive(widget.Slug, clock.GetUtcNow())
+                : store.ArchiveLive(widget.Slug, outgoing);
+        }
 
         try
         {
@@ -287,6 +299,7 @@ public sealed partial class WidgetDeployer(
             throw;
         }
 
+        store.WriteLocalRevision(widget.Slug, widget.Revision);
         var model = new WidgetModel(widget, live);
         registry.Set(model);
 

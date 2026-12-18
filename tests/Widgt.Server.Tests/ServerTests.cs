@@ -520,6 +520,19 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
         using var response = await client.GetAsync("/widgt/e-durable/index.html");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
+
+    [Fact]
+    public async Task Revision_survives_a_restart()
+    {
+        await Deploy(TestPackages.Simple("http://e/revised"));
+        var before = await factory.CreateWidgtClient().GetWidgetAsync("e-revised");
+
+        using var restarted = factory.WithWebHostBuilder(_ => { });
+        var after = await new Widgt.Client.WidgtClient(restarted.CreateClient()).GetWidgetAsync("e-revised");
+
+        Assert.Matches(@"^\d{8}T\d{9}Z(-\d+)?$", before!.Revision);
+        Assert.Equal(before.Revision, after!.Revision);
+    }
 }
 
 /// <summary>A Smolt-enabled server with a scripted widget deployed, shared by <see cref="SmoltScriptingTests"/>.</summary>
