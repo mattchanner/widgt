@@ -230,4 +230,28 @@ public sealed class ReviewFixTests : IDisposable
         await stop.CancelAsync();
         Assert.Equal(0, await watching.WaitAsync(TimeSpan.FromSeconds(10)));
     }
+
+    [Fact]
+    public async Task Watch_stops_cleanly_when_a_failure_races_ctrl_c()
+    {
+        var folder = CopyOfLife();
+        using var stop = new CancellationTokenSource();
+        var handler = new StubHandler(_ =>
+        {
+            stop.Cancel();
+            throw new InvalidOperationException("Failed while stopping.");
+        });
+
+        var exitCode = await Program
+            .RunAsync(
+                ["watch", folder, "--server", "http://localhost", "-k", "k"],
+                TextWriter.Null,
+                TextWriter.Null,
+                stop.Token,
+                handler.Clients
+            )
+            .WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.Equal(0, exitCode);
+    }
 }
