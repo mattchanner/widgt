@@ -52,14 +52,15 @@ Widgt's own instruments, all under the name `Widgt`:
 | --- | --- | --- | --- |
 | `widgt.deployments` | counter | `widgt.operation` (`deploy`, `rollback`, `undeploy`), `widgt.outcome` (`success`, `invalid`, `conflict`, `too_large`, `not_found`, `error`) | Deployments, rollbacks and removals |
 | `widgt.deployment.duration` | histogram, seconds | `widgt.operation` | How long they take |
-| `widgt.widget.requests` | counter | `widgt.slug`, `http.response.status_code` | Requests for deployed widgets' files |
-| `widgt.script.runs` | counter | `widgt.feature`, `widgt.outcome` (`handled`, `not_handled`, `error`) | Server side feature script runs |
+| `widgt.widget.requests` | counter | `widgt.slug`, `http.response.status_code` | Requests to deployed widgets, files and feature scripts alike |
+| `widgt.script.runs` | counter | `widgt.feature`, `widgt.outcome` (`handled`, `not_handled`, `error`) | Server side feature script runs; runs the client abandoned aren't counted |
 | `widgt.script.duration` | histogram, seconds | `widgt.feature` | How long scripts take |
 | `widgt.widgets.deployed` | gauge | | Widgets deployed now |
 
 Traces have a `widgt.deploy`, `widgt.rollback` or `widgt.undeploy` span for each deployment, tagged with
-`widgt.slug` and `widgt.widget_id`, and a `widgt.script` span for each script run. Request bodies, API keys and
-script output are never recorded.
+`widgt.slug` and `widgt.widget_id`, and a `widgt.script` span for each script run. Widgt's traces and metrics never
+record request bodies, API keys or script output. Logs are exported too, though, and those include whatever feature
+scripts write with `Log`.
 
 ## Before you go live
 
