@@ -19,12 +19,14 @@ internal static class Program
         Func<Uri, HttpClient>? httpClients = null
     )
     {
+        httpClients ??= server => new HttpClient { BaseAddress = server };
         var root = new RootCommand("Create, check, pack and deploy W3C widgets for a Widgt server.")
         {
             ValidateCommand.Create(),
             PackCommand.Create(),
             NewCommand.Create(),
-            DeployCommand.Create(httpClients ?? (server => new HttpClient { BaseAddress = server })),
+            DeployCommand.Create(httpClients),
+            WatchCommand.Create(httpClients),
         };
         var parsed = root.Parse(args);
         var exitCode = await parsed.InvokeAsync(

@@ -24,6 +24,8 @@ Built on .NET 10 and ASP.NET Core. Version 2 is a rewrite of the original 2014 O
 - **Widgets talking to each other**: publish and subscribe between widgets on the same page, through a broker the
   host page loads from `/widgt/_host/pubsub.js`. See [the guide](https://mattchanner.github.io/widgt/docs/guide/pubsub.html).
 - **REST management API**: deploy, redeploy, remove and roll back widgets; OpenAPI description at `/openapi/v1.json`.
+- **The `widgt` command line**: create, validate, pack and deploy widgets, or redeploy on every save with
+  `widgt watch`. See [the guide](https://mattchanner.github.io/widgt/docs/guide/cli.html).
 - **Versioning**: each redeploy archives the previous version; roll back with one call.
 - **Persistence**: Entity Framework Core (SQLite by default; any EF Core provider works).
 
