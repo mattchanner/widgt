@@ -8,6 +8,8 @@
     href: widget-object.md
   - name: Localization
     href: localization.md
+  - name: The widgt command line
+    href: cli.md
   - name: Sample widgets
     href: sample-widgets.md
 - name: Running Widgt

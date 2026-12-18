@@ -114,4 +114,6 @@ why the host decides how far apart widgets are kept.
 
 `samples/widgets/pack.cs` packs every folder under `samples/widgets/src` the same way each time: entries in a fixed
 order, with fixed timestamps. If you keep your widgets in source control, do the same, so a package only changes
-when its files do. See [Sample widgets](sample-widgets.md).
+when its files do. [`widgt pack`](cli.md#pack-a-widget) packs any widget folder the same way, and
+[`widgt validate`](cli.md#check-a-widget) runs the checks above before you deploy. See
+[Sample widgets](sample-widgets.md).
