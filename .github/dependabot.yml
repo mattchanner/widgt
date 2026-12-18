@@ -8,7 +8,7 @@ updates:
       aspnetcore:
         patterns: ["Microsoft.AspNetCore.*", "Microsoft.EntityFrameworkCore.*", "Microsoft.Extensions.*"]
       test:
-        patterns: ["NUnit*", "Microsoft.NET.Test.Sdk", "coverlet.*"]
+        patterns: ["xunit*", "Microsoft.Testing.*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
