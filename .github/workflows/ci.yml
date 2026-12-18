@@ -39,6 +39,12 @@ jobs:
       - name: Build
         run: dotnet build Widgt.slnx --no-restore --configuration Release
 
+      - name: Install Chromium for the browser tests
+        shell: pwsh
+        run: >-
+          ./tests/Widgt.Browser.Tests/bin/Release/net10.0/playwright.ps1 install
+          ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+
       - name: Test
         run: dotnet test --solution Widgt.slnx --no-build --configuration Release --coverage --coverage-output-format cobertura --results-directory TestResults
 

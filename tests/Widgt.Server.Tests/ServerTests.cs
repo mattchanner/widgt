@@ -662,7 +662,7 @@ public class SmoltScriptingTests(SmoltServerFixture fixture) : IClassFixture<Smo
     [Fact]
     public async Task The_proverbs_sample_widget_gets_proverbs_from_its_feature()
     {
-        var package = Path.Combine(RepositoryRoot(), "samples", "widgets", "proverbs.wgt");
+        var package = Path.Combine(Repository.Root(), "samples", "widgets", "proverbs.wgt");
         using var server = factory.WithWebHostBuilder(b =>
             b.UseSetting("Widgt:FeatureDirectory", Path.Combine(AppContext.BaseDirectory, "features"))
         );
@@ -698,7 +698,7 @@ public class SmoltScriptingTests(SmoltServerFixture fixture) : IClassFixture<Smo
     {
         // The .wgt files are committed so the demo needs no build tools; this catches a source edit without a repack
         // (dotnet run samples/widgets/pack.cs).
-        var widgets = Path.Combine(RepositoryRoot(), "samples", "widgets");
+        var widgets = Path.Combine(Repository.Root(), "samples", "widgets");
         foreach (var source in Directory.GetDirectories(Path.Combine(widgets, "src")))
         {
             var name = Path.GetFileName(source);
@@ -721,21 +721,6 @@ public class SmoltScriptingTests(SmoltServerFixture fixture) : IClassFixture<Smo
                 );
             }
         }
-    }
-
-    internal static string RepositoryRoot()
-    {
-        for (
-            var directory = new DirectoryInfo(AppContext.BaseDirectory);
-            directory is not null;
-            directory = directory.Parent
-        )
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "Widgt.slnx")))
-                return directory.FullName;
-        }
-
-        throw new InvalidOperationException("Could not find the repository root.");
     }
 
     [Fact]
