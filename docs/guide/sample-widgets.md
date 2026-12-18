@@ -7,7 +7,7 @@ Widgt.
 | Widget | What it shows |
 | --- | --- |
 | Bubble Blast | A real app. [Bubble Blast](https://github.com/mattchanner/bubble-blast-clone) is a React and Vite game, built from its own repository and packaged unchanged. It saves progress in `localStorage`. |
-| World clocks | [Localization](localization.md). Its manifest has French and German names and descriptions, and `strings.js` has copies in `locales/fr/` and `locales/de/`, so the cities change with the language. |
+| World clocks | [Localization](localization.md). Its manifest has French and German names and descriptions, and `strings.js` has copies in `locales/fr/` and `locales/de/`, so the cities change with the language. The cities come from a `cities` [preference](widget-object.md), so changing it changes the clocks. |
 | Game of Life | [Live updates](embedding.md#live-updates). Change a colour in `src/life/life.css`, repack and redeploy, and a pinned tile on the dashboard reloads by itself. It also publishes `life.state` and obeys `life.command` through [pub/sub](pubsub.md). |
 | Messages | [Widgets talking to each other](pubsub.md). It shows every message the widgets on the page send, and sends your own. |
 | Proverbs | [Server side features](server-features.md). It requires the `proverbs` feature, whose Smolt script answers `api/proverb`. |
