@@ -45,9 +45,9 @@ public class FolderFeatureCatalogTests
     [Test]
     public void Loads_includes_in_document_order()
     {
-        Write("jq", """
+        Write("ch", """
             <feature>
-              <name>jquery</name>
+              <name>charts</name>
               <script src="a.js"/>
               <stylesheet src="b.css"/>
               <middleware src="c.smolt" path="/api/"/>
@@ -56,7 +56,7 @@ public class FolderFeatureCatalogTests
             </feature>
             """);
 
-        Assert.That(catalog.TryGetFeature("JQUERY", out var feature), Is.True);
+        Assert.That(catalog.TryGetFeature("CHARTS", out var feature), Is.True);
         Assert.That(feature.Includes, Is.EqualTo(new[]
         {
             new FeatureInclude(FeatureIncludeType.Script, "a.js"),

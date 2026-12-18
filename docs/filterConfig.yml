@@ -1,0 +1,5 @@
+# Generated EF Core migrations are public only because EF needs them; they are not part of the documented API.
+apiRules:
+- exclude:
+    uidRegex: ^Widgt\.Data\.Migrations
+    type: Namespace

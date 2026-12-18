@@ -1,0 +1,47 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dotnet/docfx/main/schemas/docfx.schema.json",
+  "metadata": [
+    {
+      "src": [
+        {
+          "src": "../src",
+          "files": [
+            "Widgt.Core/Widgt.Core.csproj",
+            "Widgt.Contracts/Widgt.Contracts.csproj",
+            "Widgt.Client/Widgt.Client.csproj",
+            "Widgt.AspNetCore/Widgt.AspNetCore.csproj",
+            "Widgt.Data/Widgt.Data.csproj",
+            "Widgt.Scripting.Smolt/Widgt.Scripting.Smolt.csproj"
+          ]
+        }
+      ],
+      "dest": "api",
+      "filter": "filterConfig.yml",
+      "properties": { "Configuration": "Release" },
+      "enumSortOrder": "declaringOrder"
+    }
+  ],
+  "build": {
+    "content": [
+      { "files": [ "**/*.{md,yml}" ], "exclude": [ "_site/**", "template/**", "filterConfig.yml" ] }
+    ],
+    "resource": [
+      { "files": [ "widgt-softer.svg" ], "src": "../logo", "dest": "images" }
+    ],
+    "output": "_site",
+    "template": [ "default", "modern", "template" ],
+    "globalMetadata": {
+      "_appName": "Widgt",
+      "_appTitle": "Widgt",
+      "_appLogoPath": "images/widgt-softer.svg",
+      "_appFaviconPath": "images/widgt-softer.svg",
+      "_appFooter": "Widgt is MIT licensed. <a href=\"https://github.com/mattchanner/widgt\">Source on GitHub</a>",
+      "_enableSearch": true,
+      "_disableNextArticle": false,
+      "pdf": false
+    },
+    "sitemap": {
+      "baseUrl": "https://mattchanner.github.io/widgt/docs/"
+    }
+  }
+}
