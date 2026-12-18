@@ -23,33 +23,68 @@ public static class WidgtApi
     /// <summary>Extra bytes allowed on top of the package limit for multipart framing.</summary>
     private const long MultipartOverheadBytes = 64 * 1024;
 
-    private static readonly string[] RawPackageMediaTypes = ["application/widget", "application/zip", "application/octet-stream"];
+    private static readonly string[] RawPackageMediaTypes =
+    [
+        "application/widget",
+        "application/zip",
+        "application/octet-stream",
+    ];
 
-    internal static Ok<WidgetDto[]> List(HttpContext context, IWidgetRegistry registry, IOptions<WidgtOptions> options) =>
-        TypedResults.Ok(registry.GetAll().Select(w => ToDto(w, RequestLocale(context, w.Widget), options.Value)).ToArray());
+    internal static Ok<WidgetDto[]> List(
+        HttpContext context,
+        IWidgetRegistry registry,
+        IOptions<WidgtOptions> options
+    ) =>
+        TypedResults.Ok(
+            registry.GetAll().Select(w => ToDto(w, RequestLocale(context, w.Widget), options.Value)).ToArray()
+        );
 
-    internal static Results<Ok<WidgetDto>, NotFound> Get(string slug, HttpContext context, IWidgetRegistry registry, IOptions<WidgtOptions> options) =>
+    internal static Results<Ok<WidgetDto>, NotFound> Get(
+        string slug,
+        HttpContext context,
+        IWidgetRegistry registry,
+        IOptions<WidgtOptions> options
+    ) =>
         registry.TryGet(slug, out var widget)
             ? TypedResults.Ok(ToDto(widget, RequestLocale(context, widget.Widget), options.Value))
             : TypedResults.NotFound();
 
-    internal static async Task<Results<NoContent, NotFound>> Delete(string slug, IWidgetDeployer deployer, CancellationToken cancellationToken) =>
-        await deployer.UndeployAsync(slug, cancellationToken) ? TypedResults.NoContent() : TypedResults.NotFound();
+    internal static async Task<Results<NoContent, NotFound>> Delete(
+        string slug,
+        IWidgetDeployer deployer,
+        CancellationToken cancellationToken
+    ) => await deployer.UndeployAsync(slug, cancellationToken) ? TypedResults.NoContent() : TypedResults.NotFound();
 
-    internal static Results<Ok<WidgetVersionDto[]>, NotFound> Versions(string slug, IWidgetRegistry registry, IWidgetDeployer deployer)
+    internal static Results<Ok<WidgetVersionDto[]>, NotFound> Versions(
+        string slug,
+        IWidgetRegistry registry,
+        IWidgetDeployer deployer
+    )
     {
-        if (!registry.TryGet(slug, out _)) return TypedResults.NotFound();
-        return TypedResults.Ok(deployer.GetVersions(slug).Select(v => new WidgetVersionDto(v.VersionId, v.ArchivedAt, v.Version)).ToArray());
+        if (!registry.TryGet(slug, out _))
+            return TypedResults.NotFound();
+        return TypedResults.Ok(
+            deployer.GetVersions(slug).Select(v => new WidgetVersionDto(v.VersionId, v.ArchivedAt, v.Version)).ToArray()
+        );
     }
 
     internal static async Task<IResult> Rollback(
-        string slug, string? versionId, HttpContext context, IWidgetDeployer deployer, IOptions<WidgtOptions> options, CancellationToken cancellationToken)
+        string slug,
+        string? versionId,
+        HttpContext context,
+        IWidgetDeployer deployer,
+        IOptions<WidgtOptions> options,
+        CancellationToken cancellationToken
+    )
     {
         try
         {
             var model = await deployer.RollbackAsync(slug, versionId, cancellationToken);
             return model is null
-                ? TypedResults.Problem("There is no such widget version to roll back to.", statusCode: StatusCodes.Status404NotFound)
+                ? TypedResults.Problem(
+                    "There is no such widget version to roll back to.",
+                    statusCode: StatusCodes.Status404NotFound
+                )
                 : TypedResults.Ok(ToDto(model, RequestLocale(context, model.Widget), options.Value));
         }
         catch (WidgetPackageException ex)
@@ -58,7 +93,12 @@ public static class WidgtApi
         }
     }
 
-    internal static async Task<IResult> Deploy(HttpContext context, IWidgetDeployer deployer, IOptions<WidgtOptions> options, CancellationToken cancellationToken)
+    internal static async Task<IResult> Deploy(
+        HttpContext context,
+        IWidgetDeployer deployer,
+        IOptions<WidgtOptions> options,
+        CancellationToken cancellationToken
+    )
     {
         var limits = options.Value.Limits;
         var maxBody = limits.MaxPackageBytes + MultipartOverheadBytes;
@@ -68,20 +108,26 @@ public static class WidgtApi
             sizeFeature.MaxRequestBodySize = maxBody;
         }
 
-        if (context.Request.ContentLength > maxBody) return TooLarge($"The request is larger than the {limits.MaxPackageBytes} byte package limit.");
+        if (context.Request.ContentLength > maxBody)
+            return TooLarge($"The request is larger than the {limits.MaxPackageBytes} byte package limit.");
 
         try
         {
             var package = await OpenPackageAsync(context.Request, cancellationToken);
-            if (package.Problem is not null) return package.Problem;
+            if (package.Problem is not null)
+                return package.Problem;
 
             var result = await deployer.DeployAsync(package.Stream!, cancellationToken);
             var dto = new DeploymentResultDto(
                 ToDto(result.Widget, RequestLocale(context, result.Widget.Widget), options.Value),
                 result.Warnings,
-                result.ReplacedVersionId);
+                result.ReplacedVersionId
+            );
 
-            return TypedResults.Created($"{context.Request.PathBase}{context.Request.Path.Value!.TrimEnd('/')}/{result.Widget.Slug}", dto);
+            return TypedResults.Created(
+                $"{context.Request.PathBase}{context.Request.Path.Value!.TrimEnd('/')}/{result.Widget.Slug}",
+                dto
+            );
         }
         catch (PackageTooLargeException ex)
         {
@@ -93,7 +139,11 @@ public static class WidgtApi
         }
         catch (WidgetConflictException ex)
         {
-            return TypedResults.Problem(ex.Message, title: "Widget slug conflict", statusCode: StatusCodes.Status409Conflict);
+            return TypedResults.Problem(
+                ex.Message,
+                title: "Widget slug conflict",
+                statusCode: StatusCodes.Status409Conflict
+            );
         }
         catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
         {
@@ -120,14 +170,17 @@ public static class WidgtApi
         return new WidgetDto(
             Id: localized.WidgetId,
             Slug: model.Slug,
-            Name: name is null ? null : string.IsNullOrEmpty(name.Short) ? name.Value : name.Short,
+            Name: name is null ? null
+                : string.IsNullOrEmpty(name.Short) ? name.Value
+                : name.Short,
             Description: localized.Descriptions.FirstOrDefault()?.Text,
             Version: string.IsNullOrEmpty(localized.Version) ? null : localized.Version,
             Width: localized.Width,
             Height: localized.Height,
             StartFilePath: start is null ? null : WidgetFileUrl(options, model.Slug, start.Src),
             IconPath: icon is null ? null : WidgetFileUrl(options, model.Slug, icon.Src),
-            DeployedAt: localized.DeployedAt);
+            DeployedAt: localized.DeployedAt
+        );
     }
 
     /// <summary>Builds the server relative URL of a file inside a deployed widget.</summary>
@@ -136,22 +189,31 @@ public static class WidgtApi
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(relativePath);
 
-        var segments = relativePath.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Uri.EscapeDataString);
+        var segments = relativePath
+            .Replace('\\', '/')
+            .Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Select(Uri.EscapeDataString);
         return $"{options.WidgetPathPrefix.TrimEnd('/')}/{slug}/{string.Join('/', segments)}";
     }
 
     /// <summary>The locale used when a request does not say which it prefers.</summary>
     internal static LocaleName FallbackLocale(Widget widget)
     {
-        if (LocaleName.TryParse(widget.DefaultLocale, out var defaultLocale)) return defaultLocale!;
-        if (LocaleName.TryParse(CultureInfo.CurrentUICulture.Name, out var culture)) return culture!;
+        if (LocaleName.TryParse(widget.DefaultLocale, out var defaultLocale))
+            return defaultLocale!;
+        if (LocaleName.TryParse(CultureInfo.CurrentUICulture.Name, out var culture))
+            return culture!;
         return new LocaleName("en");
     }
 
     private static LocaleName RequestLocale(HttpContext context, Widget widget) =>
-        LocaleName.ParseLanguageHeader(context.Request.Headers.AcceptLanguage).FirstOrDefault() ?? FallbackLocale(widget);
+        LocaleName.ParseLanguageHeader(context.Request.Headers.AcceptLanguage).FirstOrDefault()
+        ?? FallbackLocale(widget);
 
-    private static async Task<(Stream? Stream, IResult? Problem)> OpenPackageAsync(HttpRequest request, CancellationToken cancellationToken)
+    private static async Task<(Stream? Stream, IResult? Problem)> OpenPackageAsync(
+        HttpRequest request,
+        CancellationToken cancellationToken
+    )
     {
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType))
         {
@@ -171,34 +233,55 @@ public static class WidgtApi
         var boundary = HeaderUtilities.RemoveQuotes(mediaType.Boundary).Value;
         if (string.IsNullOrEmpty(boundary))
         {
-            return (null, TypedResults.Problem("The multipart request has no boundary.", statusCode: StatusCodes.Status400BadRequest));
+            return (
+                null,
+                TypedResults.Problem(
+                    "The multipart request has no boundary.",
+                    statusCode: StatusCodes.Status400BadRequest
+                )
+            );
         }
 
         // Stream the first file part straight to the deployer rather than buffering the whole form.
         var reader = new MultipartReader(boundary, request.Body);
         while (await reader.ReadNextSectionAsync(cancellationToken) is { } section)
         {
-            if (ContentDispositionHeaderValue.TryParse(section.ContentDisposition, out var disposition) && disposition.IsFileDisposition())
+            if (
+                ContentDispositionHeaderValue.TryParse(section.ContentDisposition, out var disposition)
+                && disposition.IsFileDisposition()
+            )
             {
                 return (section.Body, null);
             }
         }
 
-        return (null, TypedResults.Problem("The request does not contain a widget file.", statusCode: StatusCodes.Status400BadRequest));
+        return (
+            null,
+            TypedResults.Problem(
+                "The request does not contain a widget file.",
+                statusCode: StatusCodes.Status400BadRequest
+            )
+        );
     }
 
     private static IResult UnsupportedMediaType() =>
         TypedResults.Problem(
             "Upload the widget as multipart/form-data, or as a raw body of type application/widget or application/zip.",
-            statusCode: StatusCodes.Status415UnsupportedMediaType);
+            statusCode: StatusCodes.Status415UnsupportedMediaType
+        );
 
     private static IResult TooLarge(string detail) =>
-        TypedResults.Problem(detail, title: "Widget package too large", statusCode: StatusCodes.Status413PayloadTooLarge);
+        TypedResults.Problem(
+            detail,
+            title: "Widget package too large",
+            statusCode: StatusCodes.Status413PayloadTooLarge
+        );
 
     private static IResult PackageProblem(WidgetPackageException ex) =>
         TypedResults.Problem(
             title: "The widget package is invalid",
             detail: ex.Errors.Count == 1 ? ex.Errors[0] : "The widget package has several problems; see errors.",
             statusCode: StatusCodes.Status422UnprocessableEntity,
-            extensions: new Dictionary<string, object?> { ["errors"] = ex.Errors });
+            extensions: new Dictionary<string, object?> { ["errors"] = ex.Errors }
+        );
 }

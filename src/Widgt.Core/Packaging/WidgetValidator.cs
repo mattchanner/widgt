@@ -31,7 +31,8 @@ public static class WidgetValidator
     /// </summary>
     public static void InferStartFile(Widget widget, string widgetRoot)
     {
-        if (widget.Contents.Count > 0) return;
+        if (widget.Contents.Count > 0)
+            return;
 
         foreach (var candidate in WidgetPackage.DefaultStartFiles)
         {
@@ -56,8 +57,10 @@ public static class WidgetValidator
         if (widget.Contents.Count == 0)
         {
             report.Errors.Add(
-                "The manifest has no content element, and no default start file (" +
-                string.Join(", ", WidgetPackage.DefaultStartFiles) + ") was found at the package root.");
+                "The manifest has no content element, and no default start file ("
+                    + string.Join(", ", WidgetPackage.DefaultStartFiles)
+                    + ") was found at the package root."
+            );
         }
 
         foreach (var content in widget.Contents)
@@ -87,12 +90,15 @@ public static class WidgetValidator
     /// <summary>Returns true when a file exists at the root of the package or in any of its locale folders.</summary>
     private static bool ExistsInPackage(string widgetRoot, string relativePath)
     {
-        if (PathGuard.TryResolve(widgetRoot, relativePath, out var path) && File.Exists(path)) return true;
+        if (PathGuard.TryResolve(widgetRoot, relativePath, out var path) && File.Exists(path))
+            return true;
 
         var localeRoot = Path.Combine(widgetRoot, Localizr.LocaleFolderName);
-        if (!Directory.Exists(localeRoot)) return false;
+        if (!Directory.Exists(localeRoot))
+            return false;
 
-        return Directory.EnumerateDirectories(localeRoot).Any(folder =>
-            PathGuard.TryResolve(folder, relativePath, out var localized) && File.Exists(localized));
+        return Directory
+            .EnumerateDirectories(localeRoot)
+            .Any(folder => PathGuard.TryResolve(folder, relativePath, out var localized) && File.Exists(localized));
     }
 }

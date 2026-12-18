@@ -7,9 +7,7 @@ namespace Widgt.Core.Packaging;
 public class WidgetPackageException : Exception
 {
     public WidgetPackageException(string message)
-        : this([message])
-    {
-    }
+        : this([message]) { }
 
     public WidgetPackageException(IReadOnlyList<string> errors, Exception? inner = null)
         : base(errors.Count == 1 ? errors[0] : $"The widget package is invalid: {string.Join(" ", errors)}", inner)
@@ -18,9 +16,7 @@ public class WidgetPackageException : Exception
     }
 
     public WidgetPackageException(string message, Exception inner)
-        : this([message], inner)
-    {
-    }
+        : this([message], inner) { }
 
     /// <summary>Gets every problem found with the package.</summary>
     public IReadOnlyList<string> Errors { get; }
@@ -30,14 +26,10 @@ public class WidgetPackageException : Exception
 public class ConfigFileParseException : WidgetPackageException
 {
     public ConfigFileParseException(string message)
-        : base(message)
-    {
-    }
+        : base(message) { }
 
     public ConfigFileParseException(string message, Exception inner)
-        : base(message, inner)
-    {
-    }
+        : base(message, inner) { }
 }
 
 /// <summary>Thrown when a package exceeds one of the configured <see cref="PackageLimits"/>.</summary>

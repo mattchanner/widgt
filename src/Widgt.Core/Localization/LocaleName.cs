@@ -36,10 +36,12 @@ public sealed partial class LocaleName : IEquatable<LocaleName>
     public static bool TryParse(string? value, out LocaleName? locale)
     {
         locale = null;
-        if (string.IsNullOrWhiteSpace(value)) return false;
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
 
         var candidate = new LocaleName(value.Trim());
-        if (!candidate.IsWellFormed) return false;
+        if (!candidate.IsWellFormed)
+            return false;
 
         locale = candidate;
         return true;
@@ -51,27 +53,37 @@ public sealed partial class LocaleName : IEquatable<LocaleName>
     /// </summary>
     public static IReadOnlyList<LocaleName> ParseLanguageHeader(string? acceptLanguageHeader)
     {
-        if (string.IsNullOrWhiteSpace(acceptLanguageHeader)) return [];
+        if (string.IsNullOrWhiteSpace(acceptLanguageHeader))
+            return [];
 
         var parsed = new List<(LocaleName Locale, double Quality, int Order)>();
         var order = 0;
 
-        foreach (var part in acceptLanguageHeader.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (
+            var part in acceptLanguageHeader.Split(
+                ',',
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+            )
+        )
         {
             var pieces = part.Split(';', StringSplitOptions.TrimEntries);
             var quality = 1.0;
 
             foreach (var parameter in pieces.Skip(1))
             {
-                if (parameter.StartsWith("q=", StringComparison.OrdinalIgnoreCase) &&
-                    double.TryParse(parameter.AsSpan(2), NumberStyles.Float, CultureInfo.InvariantCulture, out var q))
+                if (
+                    parameter.StartsWith("q=", StringComparison.OrdinalIgnoreCase)
+                    && double.TryParse(parameter.AsSpan(2), NumberStyles.Float, CultureInfo.InvariantCulture, out var q)
+                )
                 {
                     quality = q;
                 }
             }
 
-            if (quality <= 0 || pieces[0] == "*") continue;
-            if (TryParse(pieces[0], out var locale)) parsed.Add((locale!, quality, order++));
+            if (quality <= 0 || pieces[0] == "*")
+                continue;
+            if (TryParse(pieces[0], out var locale))
+                parsed.Add((locale!, quality, order++));
         }
 
         return parsed.OrderByDescending(p => p.Quality).ThenBy(p => p.Order).Select(p => p.Locale).Distinct().ToList();
@@ -89,11 +101,12 @@ public sealed partial class LocaleName : IEquatable<LocaleName>
         ArgumentNullException.ThrowIfNull(localeName);
         var other = localeName.Value;
         return other.Length < Value.Length
-               && !other.Contains(Delimiter)
-               && Value.StartsWith(other + Delimiter, StringComparison.Ordinal);
+            && !other.Contains(Delimiter)
+            && Value.StartsWith(other + Delimiter, StringComparison.Ordinal);
     }
 
-    public bool Equals(LocaleName? other) => other is not null && string.Equals(Value, other.Value, StringComparison.Ordinal);
+    public bool Equals(LocaleName? other) =>
+        other is not null && string.Equals(Value, other.Value, StringComparison.Ordinal);
 
     public override bool Equals(object? obj) => obj is LocaleName other && Equals(other);
 

@@ -1,0 +1,5 @@
+#!/bin/sh
+. "$(dirname "$0")/_/husky.sh"
+
+# Formats staged C# and MSBuild files with CSharpier and stages them again (.husky/task-runner.json)
+dotnet husky run --group pre-commit

@@ -22,7 +22,8 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
-if (!app.Environment.IsDevelopment()) app.UseHsts();
+if (!app.Environment.IsDevelopment())
+    app.UseHsts();
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
@@ -42,7 +43,8 @@ app.Logger.LogInformation(
         { AllowAnonymousManagement: true } => "OPEN TO ANYONE (development only)",
         { ApiKeys.Count: > 0 } => "protected by API key",
         _ => "disabled (configure Widgt:Security:ApiKeys)",
-    });
+    }
+);
 
 await app.Services.MigrateWidgtDatabaseAsync();
 await app.RunAsync();

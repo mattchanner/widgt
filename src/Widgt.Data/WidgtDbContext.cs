@@ -23,7 +23,11 @@ public class WidgtDbContext(DbContextOptions<WidgtDbContext> options) : DbContex
             widget.Property(w => w.WidgetId).HasMaxLength(2048);
             widget.Property(w => w.Slug).HasMaxLength(80);
 
-            widget.HasOne(w => w.Author).WithOne(a => a.Widget).HasForeignKey<Author>("WidgetKey").OnDelete(DeleteBehavior.Cascade);
+            widget
+                .HasOne(w => w.Author)
+                .WithOne(a => a.Widget)
+                .HasForeignKey<Author>("WidgetKey")
+                .OnDelete(DeleteBehavior.Cascade);
             widget.HasMany(w => w.AccessRequests).WithOne(p => p.Widget).OnDelete(DeleteBehavior.Cascade);
             widget.HasMany(w => w.Contents).WithOne(p => p.Widget).OnDelete(DeleteBehavior.Cascade);
             widget.HasMany(w => w.Descriptions).WithOne(p => p.Widget).OnDelete(DeleteBehavior.Cascade);
@@ -34,8 +38,11 @@ public class WidgtDbContext(DbContextOptions<WidgtDbContext> options) : DbContex
             widget.HasMany(w => w.Preferences).WithOne(p => p.Widget).OnDelete(DeleteBehavior.Cascade);
         });
 
-        modelBuilder.Entity<FeatureRequest>()
-            .HasMany(f => f.Parameters).WithOne(p => p.Feature).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder
+            .Entity<FeatureRequest>()
+            .HasMany(f => f.Parameters)
+            .WithOne(p => p.Feature)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
 

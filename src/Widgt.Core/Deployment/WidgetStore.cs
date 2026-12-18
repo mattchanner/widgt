@@ -73,7 +73,8 @@ public sealed partial class WidgetStore
     /// <summary>Gets the directory of an archived version, or null when it does not exist.</summary>
     public string? VersionDirectory(string slug, string versionId)
     {
-        if (!PathGuard.TryResolve(VersionsDirectory(slug), versionId, out var path)) return null;
+        if (!PathGuard.TryResolve(VersionsDirectory(slug), versionId, out var path))
+            return null;
         return Path.GetDirectoryName(path) == VersionsDirectory(slug) && Directory.Exists(path) ? path : null;
     }
 
@@ -81,13 +82,22 @@ public sealed partial class WidgetStore
     public IReadOnlyList<WidgetVersion> GetVersions(string slug)
     {
         var versions = VersionsDirectory(slug);
-        if (!Directory.Exists(versions)) return [];
+        if (!Directory.Exists(versions))
+            return [];
 
-        return [.. Directory.EnumerateDirectories(versions)
-            .Select(Path.GetFileName)
-            .OfType<string>()
-            .OrderByDescending(id => id, StringComparer.Ordinal)
-            .Select(id => new WidgetVersion(id, ParseVersionTime(id), ReadManifestVersion(Path.Combine(versions, id))))];
+        return
+        [
+            .. Directory
+                .EnumerateDirectories(versions)
+                .Select(Path.GetFileName)
+                .OfType<string>()
+                .OrderByDescending(id => id, StringComparer.Ordinal)
+                .Select(id => new WidgetVersion(
+                    id,
+                    ParseVersionTime(id),
+                    ReadManifestVersion(Path.Combine(versions, id))
+                )),
+        ];
     }
 
     /// <summary>Deletes all but the newest <paramref name="keep"/> archived versions.</summary>
@@ -104,8 +114,10 @@ public sealed partial class WidgetStore
     {
         try
         {
-            if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
-            else if (File.Exists(path)) File.Delete(path);
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+            else if (File.Exists(path))
+                File.Delete(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -118,8 +130,11 @@ public sealed partial class WidgetStore
 
     /// <summary>Finds <c>config.xml</c> at the root of an unpacked widget, ignoring case.</summary>
     public static string? FindManifest(string directory) =>
-        Directory.EnumerateFiles(directory)
-            .FirstOrDefault(f => string.Equals(Path.GetFileName(f), WidgetPackage.ManifestFileName, StringComparison.OrdinalIgnoreCase));
+        Directory
+            .EnumerateFiles(directory)
+            .FirstOrDefault(f =>
+                string.Equals(Path.GetFileName(f), WidgetPackage.ManifestFileName, StringComparison.OrdinalIgnoreCase)
+            );
 
     /// <summary>Parses a manifest file.</summary>
     public static Model.Widget ParseManifest(string manifestPath)
@@ -132,8 +147,13 @@ public sealed partial class WidgetStore
         IsValidSlug(slug) ? slug : throw new ArgumentException($"\"{slug}\" is not a valid widget slug.", nameof(slug));
 
     private static DateTimeOffset ParseVersionTime(string versionId) =>
-        DateTimeOffset.TryParseExact(versionId.Split('-')[0], VersionIdFormat, CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed)
+        DateTimeOffset.TryParseExact(
+            versionId.Split('-')[0],
+            VersionIdFormat,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out var parsed
+        )
             ? parsed
             : DateTimeOffset.MinValue;
 

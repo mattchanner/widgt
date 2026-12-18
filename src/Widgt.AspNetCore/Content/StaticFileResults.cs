@@ -24,13 +24,21 @@ internal static class StaticFileResults
         headers.XContentTypeOptions = "nosniff";
         headers.CacheControl = "no-cache";
         headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
-        if (variesByLanguage) headers.Vary = HeaderNames.AcceptLanguage;
-        if (!string.IsNullOrWhiteSpace(contentSecurityPolicy)) headers.ContentSecurityPolicy = contentSecurityPolicy;
+        if (variesByLanguage)
+            headers.Vary = HeaderNames.AcceptLanguage;
+        if (!string.IsNullOrWhiteSpace(contentSecurityPolicy))
+            headers.ContentSecurityPolicy = contentSecurityPolicy;
 
         var lastModified = new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero);
         var etag = new EntityTagHeaderValue($"\"{info.Length:x}-{info.LastWriteTimeUtc.Ticks:x}\"");
 
-        return TypedResults.PhysicalFile(info.FullName, ContentTypeFor(info.Name), lastModified: lastModified, entityTag: etag, enableRangeProcessing: true);
+        return TypedResults.PhysicalFile(
+            info.FullName,
+            ContentTypeFor(info.Name),
+            lastModified: lastModified,
+            entityTag: etag,
+            enableRangeProcessing: true
+        );
     }
 
     /// <summary>Gets the MIME type for a file name, falling back to <c>application/octet-stream</c>.</summary>

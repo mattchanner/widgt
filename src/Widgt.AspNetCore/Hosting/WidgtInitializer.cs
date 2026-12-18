@@ -19,7 +19,8 @@ public sealed partial class WidgtInitializer(
     IWidgetRegistry registry,
     IWidgetDeployer deployer,
     IOptions<WidgtOptions> options,
-    ILogger<WidgtInitializer> logger) : IHostedService
+    ILogger<WidgtInitializer> logger
+) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -33,7 +34,8 @@ public sealed partial class WidgtInitializer(
     private async Task SeedAsync(CancellationToken cancellationToken)
     {
         var seedDirectory = options.Value.SeedDirectory;
-        if (string.IsNullOrWhiteSpace(seedDirectory)) return;
+        if (string.IsNullOrWhiteSpace(seedDirectory))
+            return;
 
         if (!Directory.Exists(seedDirectory))
         {
@@ -46,8 +48,10 @@ public sealed partial class WidgtInitializer(
             try
             {
                 var manifest = WidgetPackage.ReadManifest(package, options.Value.Limits);
-                if (WidgetIdentifier.Validate(manifest.WidgetId).Count == 0 &&
-                    registry.TryGet(WidgetIdentifier.CreateSlug(manifest.WidgetId), out _))
+                if (
+                    WidgetIdentifier.Validate(manifest.WidgetId).Count == 0
+                    && registry.TryGet(WidgetIdentifier.CreateSlug(manifest.WidgetId), out _)
+                )
                 {
                     continue;
                 }

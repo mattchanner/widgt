@@ -36,7 +36,9 @@ public class ConfigFileParserTests
     public void Throws_ConfigFileParseException_for_a_different_root_element()
     {
         // The original test expected ArgumentNullException here, which the old parser never threw.
-        var document = XDocument.Parse("<wrong_root xmlns=\"http://www.w3.org/ns/widgets\" id=\"widget_id\"></wrong_root>");
+        var document = XDocument.Parse(
+            "<wrong_root xmlns=\"http://www.w3.org/ns/widgets\" id=\"widget_id\"></wrong_root>"
+        );
         Assert.ThrowsAny<ConfigFileParseException>(() => parser.Parse(document));
     }
 
@@ -46,7 +48,9 @@ public class ConfigFileParserTests
 
     [Fact]
     public void If_root_element_is_not_in_the_widget_namespace_then_package_is_invalid() =>
-        Assert.ThrowsAny<ConfigFileParseException>(() => parser.Parse(ConfigFiles.Load("WidgetElementNotInWidgetNamespace")));
+        Assert.ThrowsAny<ConfigFileParseException>(() =>
+            parser.Parse(ConfigFiles.Load("WidgetElementNotInWidgetNamespace"))
+        );
 
     [Fact]
     public void Rejects_documents_with_a_DTD()
@@ -72,7 +76,9 @@ public class ConfigFileParserTests
     [Fact]
     public void Ignores_non_positive_dimensions()
     {
-        var widget = parser.Parse(XDocument.Parse("""<widget xmlns="http://www.w3.org/ns/widgets" id="http://e/w" width="-5" height="0"/>"""));
+        var widget = parser.Parse(
+            XDocument.Parse("""<widget xmlns="http://www.w3.org/ns/widgets" id="http://e/w" width="-5" height="0"/>""")
+        );
         Assert.Null(widget.Width);
         Assert.Null(widget.Height);
     }

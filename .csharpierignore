@@ -1,0 +1,7 @@
+**/bin/
+**/obj/
+docs/_site/
+docs/api/
+src/Widgt.Server/data/
+# Widget manifests and XML test fixtures are data: their exact text matters
+**/*.xml

@@ -17,13 +17,15 @@ public class LocaleNameTests
     public void It_throws_for_an_empty_locale() => Assert.Throws<ArgumentException>(() => new LocaleName(string.Empty));
 
     [Fact]
-    public void It_lower_cases_and_normalises_the_delimiter() => Assert.Equal("en-gb", new LocaleName("en_GB").ToString());
+    public void It_lower_cases_and_normalises_the_delimiter() =>
+        Assert.Equal("en-gb", new LocaleName("en_GB").ToString());
 
     [Fact]
     public void It_has_structural_equality() => Assert.Equal(new LocaleName("en-gb"), new LocaleName("en-GB"));
 
     [Fact]
-    public void It_is_not_equal_to_a_different_locale() => Assert.NotEqual(new LocaleName("de-DE"), new LocaleName("en-GB"));
+    public void It_is_not_equal_to_a_different_locale() =>
+        Assert.NotEqual(new LocaleName("de-DE"), new LocaleName("en-GB"));
 
     [Fact]
     public void It_partially_matches_a_bare_language() => Assert.True(new LocaleName("en-GB").PartiallyMatches("en"));
@@ -32,7 +34,8 @@ public class LocaleNameTests
     [InlineData("en-")]
     [InlineData("en-GB")]
     [InlineData("e")]
-    public void It_does_not_partially_match(string other) => Assert.False(new LocaleName("en-GB").PartiallyMatches(other));
+    public void It_does_not_partially_match(string other) =>
+        Assert.False(new LocaleName("en-GB").PartiallyMatches(other));
 
     [Fact]
     public void Equality_operators_work()
@@ -123,7 +126,12 @@ public class LocalizrTests
     {
         var widget = new Widget
         {
-            Author = new Author { HRef = "href", Email = "email", Contents = "Contents" },
+            Author = new Author
+            {
+                HRef = "href",
+                Email = "email",
+                Contents = "Contents",
+            },
             DefaultLocale = "cn",
             Height = 200,
             Width = 300,
@@ -165,15 +173,20 @@ public class FolderLocalizationTests : IDisposable
 
     [Fact]
     public void Picks_the_localized_copy() =>
-        Assert.Equal("british", File.ReadAllText(Localizr.ResolveFile(WidgetRoot, "index.html", [new LocaleName("en-GB")])!));
+        Assert.Equal(
+            "british",
+            File.ReadAllText(Localizr.ResolveFile(WidgetRoot, "index.html", [new LocaleName("en-GB")])!)
+        );
 
     [Fact]
     public void Falls_back_to_the_unlocalized_file() =>
-        Assert.Equal("default", File.ReadAllText(Localizr.ResolveFile(WidgetRoot, "index.html", [new LocaleName("fr")])!));
+        Assert.Equal(
+            "default",
+            File.ReadAllText(Localizr.ResolveFile(WidgetRoot, "index.html", [new LocaleName("fr")])!)
+        );
 
     [Fact]
-    public void Returns_null_for_a_missing_file() =>
-        Assert.Null(Localizr.ResolveFile(WidgetRoot, "missing.html", []));
+    public void Returns_null_for_a_missing_file() => Assert.Null(Localizr.ResolveFile(WidgetRoot, "missing.html", []));
 
     [Theory]
     [InlineData("../secret.txt")]

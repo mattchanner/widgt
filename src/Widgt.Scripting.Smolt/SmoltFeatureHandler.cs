@@ -66,7 +66,8 @@ public sealed class ScriptResponse(int maxChars)
     public string ContentType { get; set; } = "text/plain; charset=utf-8";
 
     /// <summary>Gets the response headers; the script's changes are kept.</summary>
-    public IDictionary<string, string> Headers { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    public IDictionary<string, string> Headers { get; } =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
     internal string Body => body.ToString();
 
@@ -88,12 +89,17 @@ public sealed class ScriptResponse(int maxChars)
 /// Scripts get only Smolt's safe built-ins: no files, environment, network, processes or imports, and every run is
 /// bounded in time, steps and memory.
 /// </summary>
-public sealed partial class SmoltFeatureHandler(ILogger<SmoltFeatureHandler> logger, IOptions<SmoltFeatureOptions> options) : IServerFeatureHandler
+public sealed partial class SmoltFeatureHandler(
+    ILogger<SmoltFeatureHandler> logger,
+    IOptions<SmoltFeatureOptions> options
+) : IServerFeatureHandler
 {
     /// <summary>The extension of feature scripts this handler runs.</summary>
     public const string Extension = ".smolt";
 
-    private readonly ConcurrentDictionary<string, (DateTime LastWriteUtc, SmoltScript Script)> cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, (DateTime LastWriteUtc, SmoltScript Script)> cache = new(
+        StringComparer.OrdinalIgnoreCase
+    );
 
     /// <inheritdoc />
     public bool CanHandle(string scriptPath) => scriptPath.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
@@ -152,11 +158,13 @@ public sealed partial class SmoltFeatureHandler(ILogger<SmoltFeatureHandler> log
             return true;
         }
 
-        if (!handled) return false;
+        if (!handled)
+            return false;
 
         context.Response.StatusCode = response.StatusCode;
         context.Response.ContentType = response.ContentType;
-        foreach (var (header, value) in response.Headers) context.Response.Headers[header] = value;
+        foreach (var (header, value) in response.Headers)
+            context.Response.Headers[header] = value;
         await context.Response.WriteAsync(response.Body, context.RequestAborted);
         return true;
     }
@@ -180,7 +188,8 @@ public sealed partial class SmoltFeatureHandler(ILogger<SmoltFeatureHandler> log
     private SmoltScript Compile(string scriptPath)
     {
         var lastWrite = File.GetLastWriteTimeUtc(scriptPath);
-        if (cache.TryGetValue(scriptPath, out var cached) && cached.LastWriteUtc == lastWrite) return cached.Script;
+        if (cache.TryGetValue(scriptPath, out var cached) && cached.LastWriteUtc == lastWrite)
+            return cached.Script;
 
         var script = SmoltLang.Compile(File.ReadAllText(scriptPath, Encoding.UTF8), scriptPath);
         cache[scriptPath] = (lastWrite, script);
@@ -195,25 +204,28 @@ public sealed partial class SmoltFeatureHandler(ILogger<SmoltFeatureHandler> log
         }
     }
 
-    private static LogLevel ToLogLevel(ScriptLogLevel level) => level switch
-    {
-        ScriptLogLevel.Debug => LogLevel.Debug,
-        ScriptLogLevel.Info => LogLevel.Information,
-        ScriptLogLevel.Warning => LogLevel.Warning,
-        _ => LogLevel.Error,
-    };
+    private static LogLevel ToLogLevel(ScriptLogLevel level) =>
+        level switch
+        {
+            ScriptLogLevel.Debug => LogLevel.Debug,
+            ScriptLogLevel.Info => LogLevel.Information,
+            ScriptLogLevel.Warning => LogLevel.Warning,
+            _ => LogLevel.Error,
+        };
 
     private static async Task<ScriptRequest?> ReadRequestAsync(HttpContext context, string path, int maxBodyBytes)
     {
         var httpRequest = context.Request;
-        if (httpRequest.ContentLength > maxBodyBytes) return null;
+        if (httpRequest.ContentLength > maxBodyBytes)
+            return null;
 
         using var body = new MemoryStream();
         var buffer = new byte[8192];
         int read;
         while ((read = await httpRequest.Body.ReadAsync(buffer, context.RequestAborted)) > 0)
         {
-            if (body.Length + read > maxBodyBytes) return null;
+            if (body.Length + read > maxBodyBytes)
+                return null;
             body.Write(buffer, 0, read);
         }
 
@@ -221,13 +233,24 @@ public sealed partial class SmoltFeatureHandler(ILogger<SmoltFeatureHandler> log
         {
             Method = httpRequest.Method,
             Path = path,
-            Query = httpRequest.Query.ToDictionary(q => q.Key, q => q.Value.ToString(), StringComparer.OrdinalIgnoreCase),
-            Headers = httpRequest.Headers.ToDictionary(h => h.Key, h => h.Value.ToString(), StringComparer.OrdinalIgnoreCase),
+            Query = httpRequest.Query.ToDictionary(
+                q => q.Key,
+                q => q.Value.ToString(),
+                StringComparer.OrdinalIgnoreCase
+            ),
+            Headers = httpRequest.Headers.ToDictionary(
+                h => h.Key,
+                h => h.Value.ToString(),
+                StringComparer.OrdinalIgnoreCase
+            ),
             Body = Encoding.UTF8.GetString(body.GetBuffer(), 0, (int)body.Length),
         };
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Feature script {Script} does not define invoke(request, response, params)")]
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Feature script {Script} does not define invoke(request, response, params)"
+    )]
     private partial void LogNoInvoke(string script);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Feature script {Script} failed at {Line}:{Column}: {Message}")]

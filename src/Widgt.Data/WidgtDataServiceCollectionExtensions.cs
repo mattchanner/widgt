@@ -18,7 +18,10 @@ public static class WidgtDataServiceCollectionExtensions
         services.AddWidgtDbContext(options => options.UseSqlite(connectionString));
 
     /// <summary>Stores widgets using any Entity Framework Core provider.</summary>
-    public static IServiceCollection AddWidgtDbContext(this IServiceCollection services, Action<DbContextOptionsBuilder> configure)
+    public static IServiceCollection AddWidgtDbContext(
+        this IServiceCollection services,
+        Action<DbContextOptionsBuilder> configure
+    )
     {
         ArgumentNullException.ThrowIfNull(configure);
 
@@ -34,13 +37,19 @@ public static class WidgtDataServiceCollectionExtensions
     }
 
     /// <summary>Applies any pending migrations, creating the database when it does not exist.</summary>
-    public static async Task MigrateWidgtDatabaseAsync(this IServiceProvider services, CancellationToken cancellationToken = default)
+    public static async Task MigrateWidgtDatabaseAsync(
+        this IServiceProvider services,
+        CancellationToken cancellationToken = default
+    )
     {
         var factory = services.GetRequiredService<IDbContextFactory<WidgtDbContext>>();
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
 
-        if (db.Database.IsSqlite() && db.Database.GetDbConnection().DataSource is { Length: > 0 } file &&
-            Path.GetDirectoryName(Path.GetFullPath(file)) is { } directory)
+        if (
+            db.Database.IsSqlite()
+            && db.Database.GetDbConnection().DataSource is { Length: > 0 } file
+            && Path.GetDirectoryName(Path.GetFullPath(file)) is { } directory
+        )
         {
             Directory.CreateDirectory(directory);
         }

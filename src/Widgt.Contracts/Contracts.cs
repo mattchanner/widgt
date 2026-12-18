@@ -26,7 +26,8 @@ public sealed record WidgetDto(
     [property: Description("The preferred height of the widget when rendered")] int? Height,
     [property: Description("The server relative path of the localized start file")] string? StartFilePath,
     [property: Description("The server relative path of the localized icon")] string? IconPath,
-    [property: Description("When this version was deployed")] DateTimeOffset DeployedAt);
+    [property: Description("When this version was deployed")] DateTimeOffset DeployedAt
+);
 
 /// <summary>The result of deploying a widget package.</summary>
 /// <param name="Widget">The deployed widget.</param>

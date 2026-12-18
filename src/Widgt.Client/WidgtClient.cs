@@ -31,13 +31,18 @@ public sealed class WidgtClient(HttpClient http, string? apiKey = null, string a
     public async Task<WidgetDto?> GetWidgetAsync(string slug, CancellationToken cancellationToken = default)
     {
         using var response = await http.GetAsync($"{api}/{Uri.EscapeDataString(slug)}", cancellationToken);
-        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
         await EnsureSuccessAsync(response, cancellationToken);
         return await response.Content.ReadFromJsonAsync<WidgetDto>(cancellationToken);
     }
 
     /// <summary>Deploys a widget package.</summary>
-    public async Task<DeploymentResultDto> DeployAsync(Stream package, string fileName, CancellationToken cancellationToken = default)
+    public async Task<DeploymentResultDto> DeployAsync(
+        Stream package,
+        string fileName,
+        CancellationToken cancellationToken = default
+    )
     {
         using var content = new MultipartFormDataContent();
         var file = new StreamContent(package);
@@ -58,14 +63,25 @@ public sealed class WidgtClient(HttpClient http, string? apiKey = null, string a
     }
 
     /// <summary>Lists the archived versions of a widget.</summary>
-    public async Task<IReadOnlyList<WidgetVersionDto>> GetVersionsAsync(string slug, CancellationToken cancellationToken = default) =>
-        await http.GetFromJsonAsync<WidgetVersionDto[]>($"{api}/{Uri.EscapeDataString(slug)}/versions", cancellationToken) ?? [];
+    public async Task<IReadOnlyList<WidgetVersionDto>> GetVersionsAsync(
+        string slug,
+        CancellationToken cancellationToken = default
+    ) =>
+        await http.GetFromJsonAsync<WidgetVersionDto[]>(
+            $"{api}/{Uri.EscapeDataString(slug)}/versions",
+            cancellationToken
+        ) ?? [];
 
     /// <summary>Rolls a widget back to an archived version (the newest when <paramref name="versionId"/> is null).</summary>
-    public async Task<WidgetDto> RollbackAsync(string slug, string? versionId = null, CancellationToken cancellationToken = default)
+    public async Task<WidgetDto> RollbackAsync(
+        string slug,
+        string? versionId = null,
+        CancellationToken cancellationToken = default
+    )
     {
         var uri = $"{api}/{Uri.EscapeDataString(slug)}/rollback";
-        if (versionId is not null) uri += $"?versionId={Uri.EscapeDataString(versionId)}";
+        if (versionId is not null)
+            uri += $"?versionId={Uri.EscapeDataString(versionId)}";
 
         using var request = new HttpRequestMessage(HttpMethod.Post, uri);
         using var response = await SendAsync(request, cancellationToken);
@@ -85,7 +101,8 @@ public sealed class WidgtClient(HttpClient http, string? apiKey = null, string a
         Action<string, string> deployed,
         Action<string, string> undeployed,
         string hubPath = WidgtProtocol.DefaultHubPath,
-        Action<Microsoft.AspNetCore.Http.Connections.Client.HttpConnectionOptions>? configure = null)
+        Action<Microsoft.AspNetCore.Http.Connections.Client.HttpConnectionOptions>? configure = null
+    )
     {
         var connection = new HubConnectionBuilder()
             .WithUrl(new Uri(serverRoot, hubPath), options => configure?.Invoke(options))
@@ -97,12 +114,18 @@ public sealed class WidgtClient(HttpClient http, string? apiKey = null, string a
         return connection;
     }
 
-    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken, bool allowNotFound = false)
+    private async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken,
+        bool allowNotFound = false
+    )
     {
-        if (!string.IsNullOrEmpty(apiKey)) request.Headers.Add(WidgtProtocol.ApiKeyHeader, apiKey);
+        if (!string.IsNullOrEmpty(apiKey))
+            request.Headers.Add(WidgtProtocol.ApiKeyHeader, apiKey);
 
         var response = await http.SendAsync(request, cancellationToken);
-        if (allowNotFound && response.StatusCode == HttpStatusCode.NotFound) return response;
+        if (allowNotFound && response.StatusCode == HttpStatusCode.NotFound)
+            return response;
 
         await EnsureSuccessAsync(response, cancellationToken);
         return response;
@@ -110,7 +133,8 @@ public sealed class WidgtClient(HttpClient http, string? apiKey = null, string a
 
     private static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
-        if (response.IsSuccessStatusCode) return;
+        if (response.IsSuccessStatusCode)
+            return;
 
         var detail = await response.Content.ReadAsStringAsync(cancellationToken);
         response.Dispose();
