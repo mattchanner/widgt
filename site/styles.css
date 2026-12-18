@@ -136,7 +136,7 @@ h1 { font-size: clamp(2.5rem, 6.4vw, 4.75rem); max-width: 14ch; }
   flex-wrap: wrap;
   justify-content: center;
   align-items: flex-start;
-  gap: 5rem 3.5rem;
+  gap: 5rem 3rem;
   width: min(1180px, 100% - 3rem);
   margin-inline: auto;
 }
@@ -144,7 +144,7 @@ h1 { font-size: clamp(2.5rem, 6.4vw, 4.75rem); max-width: 14ch; }
 .hang {
   position: relative;
   margin: 0;
-  width: var(--w);
+  width: min(var(--w), 100vw - 2rem);
   flex: none;
 }
 
@@ -177,7 +177,7 @@ h1 { font-size: clamp(2.5rem, 6.4vw, 4.75rem); max-width: 14ch; }
 
 .hang iframe {
   display: block;
-  width: var(--w);
+  width: 100%;
   height: var(--h);
   border: 0;
   border-radius: 6px;

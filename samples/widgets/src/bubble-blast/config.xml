@@ -2,8 +2,8 @@
 <widget xmlns="http://www.w3.org/ns/widgets"
         id="https://github.com/mattchanner/bubble-blast-clone"
         version="0.2.0"
-        width="360"
-        height="600">
+        width="420"
+        height="780">
   <name>Bubble Blast</name>
   <description>Tap bubbles to grow and pop them, and set off chain reactions to clear the board.</description>
   <author href="https://github.com/mattchanner">Matt Channer</author>
