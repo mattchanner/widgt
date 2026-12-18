@@ -138,6 +138,8 @@ Desktop.ini
 *.egg-info
 dist
 build
+# ...except the repository's own build scripts
+!/build/
 eggs
 parts
 bin
