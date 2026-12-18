@@ -48,6 +48,36 @@ internal static class TestPackages
     }
 
     /// <summary>Creates an empty, uniquely named temporary directory.</summary>
+    /// <summary>
+    /// Removes the widget object Widgt puts at the top of every start page (and the head it had to add for it), so tests
+    /// can compare a page with what the package held.
+    /// </summary>
+    public static string WithoutRuntime(string html)
+    {
+        if (!html.Contains("widgt-widget", StringComparison.Ordinal))
+            return html;
+
+        var document = new HtmlAgilityPack.HtmlDocument();
+        document.LoadHtml(html);
+        foreach (
+            var node in document
+                .DocumentNode.Descendants("script")
+                .Where(n =>
+                    n.Id == "widgt-widget"
+                    || n.GetAttributeValue("src", "").EndsWith("/_runtime/widget.js", StringComparison.Ordinal)
+                )
+                .ToList()
+        )
+        {
+            node.Remove();
+        }
+
+        var head = document.DocumentNode.Element("head");
+        if (head is not null && !head.HasChildNodes)
+            head.Remove();
+        return document.DocumentNode.OuterHtml;
+    }
+
     public static string TempDirectory()
     {
         var path = Path.Combine(Path.GetTempPath(), "widgt-tests", Guid.NewGuid().ToString("N"));

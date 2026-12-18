@@ -62,7 +62,7 @@ The root element must be `widget` in the `http://www.w3.org/ns/widgets` namespac
 | `icon` | An image in the package. There can be several, and they can be localized. |
 | `content` | The start file. When there's none, Widgt uses the first of `index.htm`, `index.html`, `index.svg`, `index.xhtml` and `index.xht` that exists at the root. |
 | `feature` | A [feature](features.md) the widget needs. `required="false"` makes it optional. |
-| `preference` | A name and value stored with the widget. |
+| `preference` | A setting the widget reads and changes through [`widget.preferences`](widget-object.md). |
 | `access` | An outside origin the widget uses, such as `https://api.example.com`. Declare every one: servers that [limit where widgets connect](hosting-untrusted-widgets.md#limit-where-widgets-connect) block the rest. |
 
 The manifest may not use a DTD, and it may be at most 1 MiB.
@@ -104,7 +104,8 @@ A package that is too big is refused with `413`. The limits, which you can chang
 
 ## Saving state
 
-Widgets are web pages, so they can use `localStorage`, `IndexedDB` and cookies. Each widget lives under its own path,
+For settings, use [`widget.preferences`](widget-object.md): they start from the manifest and are remembered between
+visits. Beyond that, widgets are web pages, so they can use `localStorage`, `IndexedDB` and cookies. Each widget lives under its own path,
 but every widget on a server shares that server's origin, and so shares its storage. Prefix your keys with something
 of your own, as the sample Bubble Blast game does. [Hosting untrusted widgets](hosting-untrusted-widgets.md) explains
 why the host decides how far apart widgets are kept.
