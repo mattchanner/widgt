@@ -14,9 +14,28 @@ public static class WidgetIdentifier
 
     private static readonly HashSet<string> WindowsReservedNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "con", "prn", "aux", "nul",
-        "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9",
-        "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+        "con",
+        "prn",
+        "aux",
+        "nul",
+        "com1",
+        "com2",
+        "com3",
+        "com4",
+        "com5",
+        "com6",
+        "com7",
+        "com8",
+        "com9",
+        "lpt1",
+        "lpt2",
+        "lpt3",
+        "lpt4",
+        "lpt5",
+        "lpt6",
+        "lpt7",
+        "lpt8",
+        "lpt9",
     };
 
     /// <summary>Returns the reasons why <paramref name="id"/> is not an acceptable widget identifier (empty when valid).</summary>
@@ -28,15 +47,19 @@ public static class WidgetIdentifier
         }
 
         var errors = new List<string>();
-        if (id.Length > MaxIdLength) errors.Add($"The widget id must be at most {MaxIdLength} characters long.");
-        if (id.Any(char.IsControl)) errors.Add("The widget id must not contain control characters.");
+        if (id.Length > MaxIdLength)
+            errors.Add($"The widget id must be at most {MaxIdLength} characters long.");
+        if (id.Any(char.IsControl))
+            errors.Add("The widget id must not contain control characters.");
 
         // Uri also accepts bare file system paths ("C:\\x", "/x", "\\\\server\\x") as implicit file URIs; those are not IRIs.
         // A one letter scheme is a drive letter ("C:/x"), which Linux would otherwise accept as scheme "c".
-        var isIri = Uri.TryCreate(id, UriKind.Absolute, out var uri) &&
-                    uri.Scheme.Length > 1 &&
-                    (!uri.IsFile || id.StartsWith("file:", StringComparison.OrdinalIgnoreCase));
-        if (!isIri) errors.Add($"The widget id \"{Truncate(id)}\" is not an absolute IRI.");
+        var isIri =
+            Uri.TryCreate(id, UriKind.Absolute, out var uri)
+            && uri.Scheme.Length > 1
+            && (!uri.IsFile || id.StartsWith("file:", StringComparison.OrdinalIgnoreCase));
+        if (!isIri)
+            errors.Add($"The widget id \"{Truncate(id)}\" is not an absolute IRI.");
         return errors;
     }
 
@@ -51,7 +74,8 @@ public static class WidgetIdentifier
 
         var withoutScheme = id;
         var schemeEnd = id.IndexOf("://", StringComparison.Ordinal);
-        if (schemeEnd > 0) withoutScheme = id[(schemeEnd + 3)..];
+        if (schemeEnd > 0)
+            withoutScheme = id[(schemeEnd + 3)..];
 
         var builder = new StringBuilder(withoutScheme.Length);
         foreach (var c in withoutScheme.ToLowerInvariant())
@@ -68,9 +92,12 @@ public static class WidgetIdentifier
 
         var slug = builder.ToString().Trim('-');
 
-        if (slug.Length == 0) return "widget-" + Hash(id);
-        if (slug.Length > MaxSlugLength) slug = slug[..(MaxSlugLength - 13)].TrimEnd('-') + "-" + Hash(id);
-        if (WindowsReservedNames.Contains(slug)) slug += "-widget";
+        if (slug.Length == 0)
+            return "widget-" + Hash(id);
+        if (slug.Length > MaxSlugLength)
+            slug = slug[..(MaxSlugLength - 13)].TrimEnd('-') + "-" + Hash(id);
+        if (WindowsReservedNames.Contains(slug))
+            slug += "-widget";
 
         return slug;
     }

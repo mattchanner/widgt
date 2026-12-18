@@ -20,7 +20,8 @@ public sealed record ServerFeatureInvocation(
     FeatureInclude Include,
     string ScriptPath,
     IReadOnlyDictionary<string, string> Parameters,
-    string Path);
+    string Path
+);
 
 /// <summary>
 /// Runs server side feature scripts (<c>&lt;middleware&gt;</c> includes). None is registered by default, so server side

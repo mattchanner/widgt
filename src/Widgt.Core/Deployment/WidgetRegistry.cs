@@ -34,7 +34,8 @@ public interface IWidgetRegistry
 public sealed partial class WidgetRegistry(
     IWidgetRepository repository,
     WidgetStore store,
-    ILogger<WidgetRegistry> logger) : IWidgetRegistry
+    ILogger<WidgetRegistry> logger
+) : IWidgetRegistry
 {
     private readonly ConcurrentDictionary<string, WidgetModel> widgets = new(StringComparer.Ordinal);
 
@@ -75,7 +76,10 @@ public sealed partial class WidgetRegistry(
     /// <inheritdoc />
     public bool Remove(string slug) => widgets.TryRemove(slug, out _);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Widget {WidgetId} is in the database but its files are missing from {Directory}; it will not be served")]
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Widget {WidgetId} is in the database but its files are missing from {Directory}; it will not be served"
+    )]
     private partial void LogMissingFiles(string widgetId, string directory);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Loaded {Count} deployed widget(s)")]

@@ -32,7 +32,11 @@ public sealed partial class FolderFeatureCatalog : IFeatureCatalog
     private Dictionary<string, FeatureDefinition> features = new(StringComparer.OrdinalIgnoreCase);
     private DateTimeOffset lastScan = DateTimeOffset.MinValue;
 
-    public FolderFeatureCatalog(IOptions<WidgtOptions> options, ILogger<FolderFeatureCatalog> logger, TimeProvider? timeProvider = null)
+    public FolderFeatureCatalog(
+        IOptions<WidgtOptions> options,
+        ILogger<FolderFeatureCatalog> logger,
+        TimeProvider? timeProvider = null
+    )
     {
         ArgumentNullException.ThrowIfNull(options);
         featureDirectory = Path.GetFullPath(options.Value.FeatureDirectory);
@@ -47,9 +51,11 @@ public sealed partial class FolderFeatureCatalog : IFeatureCatalog
 
         lock (gate)
         {
-            if (features.Count == 0 || IsStale()) Rescan();
+            if (features.Count == 0 || IsStale())
+                Rescan();
 
-            if (features.TryGetValue(featureId, out feature!)) return true;
+            if (features.TryGetValue(featureId, out feature!))
+                return true;
 
             // Unknown feature: it may have been added since the last scan.
             if (timeProvider.GetUtcNow() - lastScan > RescanInterval)
@@ -67,13 +73,16 @@ public sealed partial class FolderFeatureCatalog : IFeatureCatalog
     {
         lock (gate)
         {
-            if (features.Count == 0 || IsStale()) Rescan();
+            if (features.Count == 0 || IsStale())
+                Rescan();
             return [.. features.Values];
         }
     }
 
     private bool IsStale() =>
-        features.Values.Any(f => !File.Exists(f.ManifestPath) || File.GetLastWriteTimeUtc(f.ManifestPath) != f.ManifestLastWriteUtc);
+        features.Values.Any(f =>
+            !File.Exists(f.ManifestPath) || File.GetLastWriteTimeUtc(f.ManifestPath) != f.ManifestLastWriteUtc
+        );
 
     private void Rescan()
     {
@@ -90,14 +99,17 @@ public sealed partial class FolderFeatureCatalog : IFeatureCatalog
         foreach (var directory in Directory.EnumerateDirectories(featureDirectory))
         {
             var manifest = Path.Combine(directory, ManifestFileName);
-            if (!File.Exists(manifest)) continue;
+            if (!File.Exists(manifest))
+                continue;
 
             try
             {
                 var feature = Load(manifest);
-                if (!found.TryAdd(feature.Id, feature)) LogDuplicate(feature.Id, manifest);
+                if (!found.TryAdd(feature.Id, feature))
+                    LogDuplicate(feature.Id, manifest);
             }
-            catch (Exception ex) when (ex is XmlException or IOException or InvalidDataException or UnauthorizedAccessException)
+            catch (Exception ex)
+                when (ex is XmlException or IOException or InvalidDataException or UnauthorizedAccessException)
             {
                 LogLoadFailed(ex, manifest);
             }
@@ -141,7 +153,8 @@ public sealed partial class FolderFeatureCatalog : IFeatureCatalog
             };
 
             var src = element.Attribute("src")?.Value.Trim();
-            if (type is null || string.IsNullOrEmpty(src)) continue;
+            if (type is null || string.IsNullOrEmpty(src))
+                continue;
 
             var middlewarePath = element.Attribute("path")?.Value.Trim('/', ' ') ?? string.Empty;
             if (type == FeatureIncludeType.Middleware && middlewarePath.Length == 0)
@@ -156,10 +169,16 @@ public sealed partial class FolderFeatureCatalog : IFeatureCatalog
         return new FeatureDefinition(id, Path.GetDirectoryName(manifestPath)!, manifestPath, lastWrite, includes);
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Feature directory {Directory} does not exist; no features are available")]
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Feature directory {Directory} does not exist; no features are available"
+    )]
     private partial void LogMissingDirectory(string directory);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Feature {FeatureId} in {Manifest} is a duplicate and was ignored")]
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Feature {FeatureId} in {Manifest} is a duplicate and was ignored"
+    )]
     private partial void LogDuplicate(string featureId, string manifest);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Could not load feature manifest {Manifest}")]
@@ -168,6 +187,9 @@ public sealed partial class FolderFeatureCatalog : IFeatureCatalog
     [LoggerMessage(Level = LogLevel.Debug, Message = "Loaded {Count} feature(s) from {Directory}")]
     private partial void LogScanned(int count, string directory);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Middleware {Src} in feature {FeatureId} has no path attribute and was ignored")]
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Middleware {Src} in feature {FeatureId} has no path attribute and was ignored"
+    )]
     private partial void LogMiddlewareWithoutPath(string featureId, string src);
 }

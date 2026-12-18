@@ -10,7 +10,9 @@ namespace Widgt.Core.Packaging;
 public static class PathGuard
 {
     private static readonly StringComparison PathComparison =
-        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
 
     /// <summary>
     /// Combines <paramref name="root"/> and <paramref name="relativePath"/>, succeeding only when the result is
@@ -24,13 +26,16 @@ public static class PathGuard
         ArgumentException.ThrowIfNullOrEmpty(root);
         fullPath = string.Empty;
 
-        if (string.IsNullOrWhiteSpace(relativePath) || relativePath.Contains('\0')) return false;
+        if (string.IsNullOrWhiteSpace(relativePath) || relativePath.Contains('\0'))
+            return false;
 
         var normalised = relativePath.Replace('\\', '/').TrimStart('/');
-        if (normalised.Length == 0) return false;
+        if (normalised.Length == 0)
+            return false;
 
         // Drive letters, UNC paths and NTFS alternate data streams all contain a colon or are rooted.
-        if (Path.IsPathRooted(normalised) || normalised.Contains(':')) return false;
+        if (Path.IsPathRooted(normalised) || normalised.Contains(':'))
+            return false;
 
         var rootFull = Path.GetFullPath(root);
         string candidate;
@@ -43,7 +48,8 @@ public static class PathGuard
             return false;
         }
 
-        if (!IsWithin(rootFull, candidate)) return false;
+        if (!IsWithin(rootFull, candidate))
+            return false;
 
         fullPath = candidate;
         return true;

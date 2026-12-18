@@ -21,11 +21,13 @@ internal sealed partial class WidgetContentHandler(
     IEnumerable<IServerFeatureHandler> scriptHandlers,
     IOptions<WidgtOptions> options,
     IOptionsMonitor<WidgtSecurityOptions> security,
-    ILogger<WidgetContentHandler> logger)
+    ILogger<WidgetContentHandler> logger
+)
 {
     public async Task<IResult> HandleAsync(HttpContext context, string slug, string? path)
     {
-        if (!registry.TryGet(slug, out var widget)) return TypedResults.NotFound();
+        if (!registry.TryGet(slug, out var widget))
+            return TypedResults.NotFound();
 
         path ??= string.Empty;
 
@@ -34,7 +36,8 @@ internal sealed partial class WidgetContentHandler(
         // the browser's.
         var urlLocale = SplitLocalePrefix(ref path, out var localePrefix);
 
-        if (await TryRunServerFeatureAsync(context, widget, path)) return TypedResults.Empty;
+        if (await TryRunServerFeatureAsync(context, widget, path))
+            return TypedResults.Empty;
 
         if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
         {
@@ -53,16 +56,23 @@ internal sealed partial class WidgetContentHandler(
         }
 
         var file = Localizr.ResolveFile(widget.RootDirectory, path, locales);
-        if (file is null) return TypedResults.NotFound();
+        if (file is null)
+            return TypedResults.NotFound();
 
-        return StaticFileResults.File(context, file, security.CurrentValue.WidgetContentSecurityPolicy, variesByLanguage: true);
+        return StaticFileResults.File(
+            context,
+            file,
+            security.CurrentValue.WidgetContentSecurityPolicy,
+            variesByLanguage: true
+        );
     }
 
     private IResult StartFileRedirect(WidgetModel widget, IReadOnlyList<LocaleName> locales, string localePrefix)
     {
         var locale = locales.FirstOrDefault() ?? WidgtApi.FallbackLocale(widget.Widget);
         var start = widget.Widget.LocalizedTo(locale).Contents.FirstOrDefault();
-        if (start is null) return TypedResults.NotFound();
+        if (start is null)
+            return TypedResults.NotFound();
 
         return TypedResults.Redirect(WidgtApi.WidgetFileUrl(options.Value, widget.Slug, localePrefix + start.Src));
     }
@@ -75,11 +85,13 @@ internal sealed partial class WidgetContentHandler(
     {
         prefix = string.Empty;
         var folder = Localizr.LocaleFolderName + "/";
-        if (!path.StartsWith(folder, StringComparison.OrdinalIgnoreCase)) return null;
+        if (!path.StartsWith(folder, StringComparison.OrdinalIgnoreCase))
+            return null;
 
         var end = path.IndexOf('/', folder.Length);
         var tag = end < 0 ? path[folder.Length..] : path[folder.Length..end];
-        if (!LocaleName.TryParse(tag, out var locale) || locale is null) return null;
+        if (!LocaleName.TryParse(tag, out var locale) || locale is null)
+            return null;
 
         prefix = $"{folder}{tag}/";
         path = end < 0 ? string.Empty : path[(end + 1)..];
@@ -94,7 +106,8 @@ internal sealed partial class WidgetContentHandler(
         {
             yield return new LocaleName(value);
             var dash = value.LastIndexOf('-');
-            if (dash <= 0) yield break;
+            if (dash <= 0)
+                yield break;
             value = value[..dash];
         }
     }
@@ -103,13 +116,16 @@ internal sealed partial class WidgetContentHandler(
     {
         foreach (var request in widget.Widget.Features)
         {
-            if (!catalog.TryGetFeature(request.Name, out var feature)) continue;
+            if (!catalog.TryGetFeature(request.Name, out var feature))
+                continue;
 
             foreach (var include in feature.Includes.Where(i => i.Type == FeatureIncludeType.Middleware))
             {
-                var matches = string.Equals(path, include.MiddlewarePath, StringComparison.Ordinal) ||
-                              path.StartsWith(include.MiddlewarePath + "/", StringComparison.Ordinal);
-                if (!matches) continue;
+                var matches =
+                    string.Equals(path, include.MiddlewarePath, StringComparison.Ordinal)
+                    || path.StartsWith(include.MiddlewarePath + "/", StringComparison.Ordinal);
+                if (!matches)
+                    continue;
 
                 if (!PathGuard.TryResolve(feature.Directory, include.Src, out var script) || !File.Exists(script))
                 {
@@ -124,11 +140,16 @@ internal sealed partial class WidgetContentHandler(
                     continue;
                 }
 
-                var parameters = request.Parameters
-                    .GroupBy(p => p.Name, StringComparer.Ordinal)
+                var parameters = request
+                    .Parameters.GroupBy(p => p.Name, StringComparer.Ordinal)
                     .ToDictionary(g => g.Key, g => g.First().Value, StringComparer.Ordinal);
 
-                if (await handler.HandleAsync(context, new ServerFeatureInvocation(widget, feature, include, script, parameters, path)))
+                if (
+                    await handler.HandleAsync(
+                        context,
+                        new ServerFeatureInvocation(widget, feature, include, script, parameters, path)
+                    )
+                )
                 {
                     return true;
                 }
@@ -138,9 +159,15 @@ internal sealed partial class WidgetContentHandler(
         return false;
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Server side script {Src} of feature {FeatureId} does not exist")]
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Server side script {Src} of feature {FeatureId} does not exist"
+    )]
     private partial void LogScriptMissing(string featureId, string src);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "No server side feature handler is registered for {Src} of feature {FeatureId}; server side scripting may be disabled")]
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "No server side feature handler is registered for {Src} of feature {FeatureId}; server side scripting may be disabled"
+    )]
     private partial void LogNoScriptHandler(string featureId, string src);
 }
