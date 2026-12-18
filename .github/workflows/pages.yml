@@ -35,6 +35,10 @@ concurrency:
   group: pages-${{ github.ref }}
   cancel-in-progress: true
 
+# Builds here must not install the developer git hooks (Directory.Build.targets)
+env:
+  HUSKY: 0
+
 jobs:
   build:
     runs-on: ubuntu-latest

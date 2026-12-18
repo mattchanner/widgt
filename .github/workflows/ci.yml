@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+# Builds here must not install the developer git hooks (Directory.Build.targets)
+env:
+  HUSKY: 0
+
 jobs:
   build:
     strategy:
