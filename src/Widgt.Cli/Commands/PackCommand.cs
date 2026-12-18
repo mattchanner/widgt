@@ -43,8 +43,18 @@ internal static class PackCommand
                 var directory = Path.GetFullPath(result.GetValue(outputDirectory) ?? Directory.GetCurrentDirectory());
                 Directory.CreateDirectory(directory);
                 var package = Path.Combine(directory, Report.Label(source) + ".wgt");
-                await using (var file = File.Create(package))
-                    await WidgetPackageWriter.WriteAsync(source, file, cancellationToken);
+                // Written aside, then moved: the package may be going into the folder being packed.
+                var temporary = Path.Combine(Path.GetTempPath(), $"widgt-{Guid.NewGuid():N}.wgt");
+                try
+                {
+                    await using (var file = File.Create(temporary))
+                        await WidgetPackageWriter.WriteAsync(source, file, cancellationToken);
+                    File.Move(temporary, package, overwrite: true);
+                }
+                finally
+                {
+                    File.Delete(temporary);
+                }
 
                 foreach (var warning in outcome.Warnings)
                     await output.WriteLineAsync($"  warning: {warning}");

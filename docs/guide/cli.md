@@ -49,14 +49,20 @@ widgt pack hello -o dist      # writes dist/hello.wgt
 ```
 
 Packing is reproducible: entries are sorted, paths use `/`, and timestamps are fixed, so the same files always give the
-same bytes. Files and folders whose names start with a dot, such as `.git`, are left out, and so is `build.json`. A
-widget that fails `validate` is not packed.
+same bytes. Files and folders whose names start with a dot, such as `.git`, are left out, and so are `build.json` and
+`.wgt` files at the top of the folder (so `widgt pack .` can write into the widget's own folder). A widget that fails
+`validate` is not packed.
 
 ## Deploy a widget
 
 ```bash
-widgt deploy hello --server http://localhost:9000 --api-key "$KEY"
+export WIDGT_SERVER=http://localhost:9000
+export WIDGT_API_KEY=...        # a management key; not needed by a server that allows anonymous management
+widgt deploy hello
 ```
+
+`--server` and `--api-key` (`-s` and `-k`) override the environment variables. Prefer the variables, especially in
+CI: a key on the command line shows in process lists and shell history. The tool never prints the key.
 
 `deploy` checks the widget first and sends nothing if it is invalid. Then it uploads it, prints any warnings from the
 server, and prints the slug it was deployed as:
@@ -65,9 +71,10 @@ server, and prints the slug it was deployed as:
 Deployed hello as example-com-widgets-hello
 ```
 
-`--server` defaults to the `WIDGT_SERVER` environment variable, and `--api-key` to `WIDGT_API_KEY`. Setting them once
-saves typing them on every command. The key is never printed. A server that allows anonymous management (the default
-when it runs in Development) needs no key.
+`--json` prints `{ deployed, id, slug, version, warnings, errors }` instead, for scripts.
+
+`deploy` doesn't follow redirects, because following one would send the key to wherever it points. If the server
+answers with one, `deploy` prints where it points and stops; use that address if it is the Widgt server.
 
 ## Deploy on every save
 
@@ -78,7 +85,8 @@ widgt watch hello
 `watch` deploys the folder, then deploys it again each time a file in it changes. It waits until nothing has changed
 for 300 ms, so an editor that saves by writing a temporary file and renaming it causes one deploy, not several. Files
 saved while a deploy is running cause one more deploy after it. If a save leaves the widget invalid, `watch` prints the
-errors and keeps going; the server keeps the last good version until the next valid save. Press Ctrl+C to stop.
+errors and keeps going; the server keeps the last good version until the next valid save. Other failures, such as the
+server being down, are printed too, and `watch` tries again on the next save. Press Ctrl+C to stop.
 
 Pages that show the widget with live updates on (the default for [`<widgt-widget>`](host-component.md)) reload it after
 each deploy.

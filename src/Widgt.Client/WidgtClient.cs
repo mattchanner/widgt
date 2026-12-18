@@ -13,6 +13,9 @@ namespace Widgt.Client;
 public sealed class WidgtApiException(HttpStatusCode statusCode, string message) : Exception(message)
 {
     public HttpStatusCode StatusCode { get; } = statusCode;
+
+    /// <summary>Where the server pointed, when it answered with a redirect.</summary>
+    public Uri? Location { get; init; }
 }
 
 /// <summary>
@@ -138,6 +141,9 @@ public sealed class WidgtClient(HttpClient http, string? apiKey = null, string a
 
         var detail = await response.Content.ReadAsStringAsync(cancellationToken);
         response.Dispose();
-        throw new WidgtApiException(response.StatusCode, $"Widgt returned {(int)response.StatusCode}: {detail}");
+        throw new WidgtApiException(response.StatusCode, $"Widgt returned {(int)response.StatusCode}: {detail}")
+        {
+            Location = response.Headers.Location,
+        };
     }
 }

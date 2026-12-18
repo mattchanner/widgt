@@ -42,10 +42,10 @@ internal static class WatchCommand
                 await using var watcher = new DebouncedWatcher(source, Quiet, TimeProvider.System);
                 try
                 {
-                    await DeployCommand.DeployAsync(source, target, output, error, cancellationToken);
+                    await DeployOnceAsync(source, target, output, error, cancellationToken);
                     await output.WriteLineAsync($"Watching {source}. Press Ctrl+C to stop.");
                     await foreach (var _ in watcher.ChangesAsync(cancellationToken))
-                        await DeployCommand.DeployAsync(source, target, output, error, cancellationToken);
+                        await DeployOnceAsync(source, target, output, error, cancellationToken);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -55,5 +55,24 @@ internal static class WatchCommand
             }
         );
         return command;
+    }
+
+    /// <summary>Deploys, and reports anything that goes wrong instead of stopping: the next save may fix it.</summary>
+    private static async Task DeployOnceAsync(
+        string source,
+        DeployTarget target,
+        TextWriter output,
+        TextWriter error,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            await DeployCommand.DeployAsync(source, target, output, error, json: false, cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            await error.WriteLineAsync($"{Report.Label(source)}: the deploy failed: {ex.Message}");
+        }
     }
 }

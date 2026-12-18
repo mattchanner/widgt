@@ -3,6 +3,7 @@
 
 using System.CommandLine;
 using System.Net;
+using System.Text.Json;
 using Widgt.Client;
 using Widgt.Contracts;
 using Widgt.Core.Packaging;
@@ -22,11 +23,13 @@ internal static class DeployCommand
     {
         var path = new Argument<string>("path") { Description = "A widget folder (with config.xml) or a .wgt file." };
         var (server, apiKey) = ServerOptions();
+        var json = new Option<bool>("--json") { Description = "Print the result as JSON." };
         var command = new Command("deploy", "Check a widget, then deploy it to a Widgt server.")
         {
             path,
             server,
             apiKey,
+            json,
         };
         command.SetAction(
             async (result, cancellationToken) =>
@@ -40,6 +43,7 @@ internal static class DeployCommand
                     target,
                     result.InvocationConfiguration.Output,
                     error,
+                    result.GetValue(json),
                     cancellationToken
                 );
             }
@@ -95,6 +99,7 @@ internal static class DeployCommand
         DeployTarget target,
         TextWriter output,
         TextWriter error,
+        bool json,
         CancellationToken cancellationToken
     )
     {
@@ -102,58 +107,146 @@ internal static class DeployCommand
         var outcome = await WidgetChecker.CheckAsync(path, cancellationToken);
         if (!outcome.IsValid)
         {
-            await Report.WriteAsync(label, outcome, output, error);
+            if (json)
+                await output.WriteLineAsync(
+                    Json(
+                        false,
+                        outcome.Widget?.WidgetId,
+                        outcome.Widget?.Slug,
+                        outcome.Widget?.Version,
+                        outcome.Warnings,
+                        outcome.Errors
+                    )
+                );
+            else
+                await Report.WriteAsync(label, outcome, output, error);
             return ExitCodes.Refused;
         }
 
-        using var package = new MemoryStream();
-        if (Directory.Exists(path))
+        var (exitCode, deployed, problem) = await SendAsync(path, label, target, cancellationToken);
+        if (json)
         {
-            await WidgetPackageWriter.WriteAsync(path, package, cancellationToken);
+            await output.WriteLineAsync(
+                Json(
+                    deployed is not null,
+                    deployed?.Widget.Id ?? outcome.Widget?.WidgetId,
+                    deployed?.Widget.Slug ?? outcome.Widget?.Slug,
+                    deployed?.Widget.Version ?? outcome.Widget?.Version,
+                    deployed?.Warnings ?? outcome.Warnings,
+                    problem is null ? [] : [problem]
+                )
+            );
+            return exitCode;
         }
-        else
-        {
-            await using var file = File.OpenRead(path);
-            await file.CopyToAsync(package, cancellationToken);
-        }
-        package.Position = 0;
 
-        using var http = target.HttpClients(target.Server);
-        var client = new WidgtClient(
-            http,
-            target.ApiKey,
-            target.Server.AbsolutePath.TrimEnd('/') + WidgtProtocol.DefaultApiPath
-        );
+        if (deployed is null)
+        {
+            await error.WriteLineAsync(problem);
+            return exitCode;
+        }
+        foreach (var warning in deployed.Warnings)
+            await output.WriteLineAsync($"  warning: {warning}");
+        await output.WriteLineAsync($"Deployed {label} as {deployed.Widget.Slug}");
+        return ExitCodes.Success;
+    }
+
+    /// <summary>Uploads the widget. Returns the server's result, or the exit code and the message saying why not.</summary>
+    private static async Task<(int ExitCode, DeploymentResultDto? Deployed, string? Problem)> SendAsync(
+        string path,
+        string label,
+        DeployTarget target,
+        CancellationToken cancellationToken
+    )
+    {
+        var server = Display(target.Server);
         try
         {
-            var deployed = await client.DeployAsync(
-                package,
-                label.EndsWith(".wgt") ? label : label + ".wgt",
-                cancellationToken
+            using var package = new MemoryStream();
+            if (Directory.Exists(path))
+            {
+                await WidgetPackageWriter.WriteAsync(path, package, cancellationToken);
+            }
+            else
+            {
+                await using var file = File.OpenRead(path);
+                await file.CopyToAsync(package, cancellationToken);
+            }
+            package.Position = 0;
+
+            using var http = target.HttpClients(target.Server);
+            var client = new WidgtClient(
+                http,
+                target.ApiKey,
+                target.Server.AbsolutePath.TrimEnd('/') + WidgtProtocol.DefaultApiPath
             );
-            foreach (var warning in deployed.Warnings)
-                await output.WriteLineAsync($"  warning: {warning}");
-            await output.WriteLineAsync($"Deployed {label} as {deployed.Widget.Slug}");
-            return ExitCodes.Success;
+            var fileName = label.EndsWith(".wgt", StringComparison.OrdinalIgnoreCase) ? label : label + ".wgt";
+            var deployed = await client.DeployAsync(package, fileName, cancellationToken);
+            return deployed?.Widget is null
+                ? (ExitCodes.Refused, null, NotWidgt(server))
+                : (ExitCodes.Success, deployed, null);
         }
         catch (WidgtApiException ex) when (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
-            await error.WriteLineAsync($"The server refused the API key. Set --api-key or {ApiKeyVariable}.");
-            return ExitCodes.Refused;
+            return (ExitCodes.Refused, null, $"The server refused the API key. Set --api-key or {ApiKeyVariable}.");
+        }
+        catch (WidgtApiException ex) when ((int)ex.StatusCode is >= 300 and < 400)
+        {
+            var location = ex.Location is null ? "another address" : Display(new Uri(target.Server, ex.Location));
+            return (
+                ExitCodes.Refused,
+                null,
+                $"{server} redirected to {location}. If that is the Widgt server, use it with --server."
+            );
         }
         catch (WidgtApiException ex)
         {
-            await error.WriteLineAsync($"{label}: the server refused it");
-            await error.WriteLineAsync($"  error: {ex.Message}");
-            return ExitCodes.Refused;
+            return (ExitCodes.Refused, null, $"{label}: the server refused it\n  error: {Shorten(ex.Message)}");
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
+        {
+            return (ExitCodes.Refused, null, NotWidgt(server));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return (ExitCodes.Refused, null, $"{label}: {ex.Message}");
         }
         catch (Exception ex)
             when (ex is HttpRequestException
                 || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested)
             )
         {
-            await error.WriteLineAsync($"Could not reach {target.Server}: {ex.Message}");
-            return ExitCodes.Unreachable;
+            return (ExitCodes.Unreachable, null, $"Could not reach {server}: {ex.Message}");
         }
     }
+
+    private static string NotWidgt(string server) =>
+        $"{server} did not answer like a Widgt server. Check the address given to --server or {ServerVariable}.";
+
+    /// <summary>An address to print: without any user name or password in it.</summary>
+    private static string Display(Uri uri) =>
+        uri.UserInfo.Length == 0 ? uri.ToString() : new UriBuilder(uri) { UserName = "", Password = "" }.Uri.ToString();
+
+    /// <summary>The server's message, cut short: a proxy's error page can be long.</summary>
+    private static string Shorten(string message) => message.Length <= 500 ? message : message[..500] + "…";
+
+    private static string Json(
+        bool deployed,
+        string? id,
+        string? slug,
+        string? version,
+        IReadOnlyList<string> warnings,
+        IReadOnlyList<string?> errors
+    ) =>
+        JsonSerializer.Serialize(
+            new
+            {
+                deployed,
+                id,
+                slug,
+                version,
+                warnings,
+                errors,
+            },
+            JsonSerializerOptions.Web
+        );
 }
