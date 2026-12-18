@@ -36,7 +36,7 @@ then remove its own sandbox.
 Without `allow-same-origin` a widget has an opaque origin: it cannot use `localStorage` or cookies, and widgets built
 with modern tooling (which load `type="module"` scripts, fetched with CORS) will not start. When widgets are served
 from a **different origin** from your application, as in step 1, adding `allow-same-origin` is safe: the widget gets
-the widget host's origin, never yours. `samples/Widgt.Dashboard` does this.
+the widget host's origin, never yours. The [dashboard sample](embedding.md#the-dashboard-sample) does this.
 
 To show a widget in a particular language rather than the browser's, put `locales/{lang}/` after the slug:
 `/widgt/{slug}/locales/fr/index.html`. Files the page loads by relative URL keep the prefix, and each falls back to

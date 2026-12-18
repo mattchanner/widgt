@@ -8,7 +8,7 @@ using Widgt.Core.Packaging;
 
 namespace Widgt.AspNetCore.Content;
 
-/// <summary>Serves the client side files of registered features, for example <c>/features?featureId=jquery&amp;file=jquery.min.js</c>.</summary>
+/// <summary>Serves the client side files of registered features, for example <c>/features?featureId=charts&amp;file=charts.js</c>.</summary>
 internal sealed class FeatureFileHandler(IFeatureCatalog catalog, IOptionsMonitor<WidgtSecurityOptions> security)
 {
     public IResult Handle(HttpContext context, string? featureId, string? file)

@@ -1,11 +1,15 @@
+<p align="center"><img src="logo/widgt-softer.svg" alt="" width="128" height="128"></p>
+
 # Widgt
+
+**[Website and documentation](https://mattchanner.github.io/widgt/)**
 
 A .NET host for [W3C packaged web apps ("widgets")](https://www.w3.org/TR/widgets/). Upload a `.wgt` package and Widgt
 unpacks it, checks it, serves its files with folder based localization, injects any server registered features into its
 start page, and tells connected clients about it in real time.
 
 Built on .NET 10 and ASP.NET Core. Version 2 is a rewrite of the original 2014 OWIN code; see
-[docs/migrating-from-1.x.md](docs/migrating-from-1.x.md) for what changed.
+[Migrating from 1.x](https://mattchanner.github.io/widgt/docs/guide/migrating-from-1.x.html) for what changed.
 
 ## Features
 
@@ -100,8 +104,8 @@ All settings live under `Widgt` (see `src/Widgt.Server/appsettings.json`):
 The database is `ConnectionStrings:Widgt` (default `Data Source=data/widgt.db`).
 
 Widgets are untrusted content served from your origin. Read
-[docs/hosting-untrusted-widgets.md](docs/hosting-untrusted-widgets.md) before exposing Widgt to widget authors you do
-not control.
+[Hosting untrusted widgets](https://mattchanner.github.io/widgt/docs/guide/hosting-untrusted-widgets.html)
+before exposing Widgt to widget authors you do not control.
 
 ## Features
 
@@ -109,14 +113,14 @@ A feature is a folder in the feature directory containing a `feature.xml`:
 
 ```xml
 <feature>
-  <name>jquery</name>
-  <script src="jquery-3.7.1.min.js" />
+  <name>charts</name>
+  <script src="charts.js" />
   <stylesheet src="theme.css" />
   <middleware src="api.smolt" path="api" />   <!-- server side, needs Scripting:Smolt -->
 </feature>
 ```
 
-A widget asks for it with `<feature name="jquery"/>` in `config.xml`. A widget that *requires* a feature the server does
+A widget asks for it with `<feature name="charts"/>` in `config.xml`. A widget that *requires* a feature the server does
 not have is rejected, as the specification says. Features are picked up without a restart.
 
 Server side scripts are [Smolt](https://smolt-lang.org/) files that define `fun invoke(request, response, params)` and
@@ -136,6 +140,10 @@ fun invoke(request, response, params) {
 processes or imports), and each request is limited in time, steps and memory. See `src/Widgt.Server/features/echo`.
 
 ## Development
+
+The website is `site/` (the home page) and `docs/` (DocFX), published by `.github/workflows/pages.yml`. To build the
+docs locally: `dotnet tool restore && dotnet docfx docs/docfx.json --serve`.
+
 
 ```bash
 dotnet build Widgt.slnx
