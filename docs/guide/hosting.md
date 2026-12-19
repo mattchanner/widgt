@@ -54,6 +54,26 @@ in an `IWidgetRepository`:
 generated for SQLite. With a different provider, generate migrations for it in your own project, or create the
 schema with `Database.EnsureCreatedAsync()`.
 
+## More than one instance
+
+Three opt-in packages let several instances of your app share widgets. Each is its own package, so an app that
+runs one instance doesn't take Azure, Redis or PostgreSQL dependencies.
+
+| Package | Registration | |
+| --- | --- | --- |
+| `Widgt.Data.PostgreSql` | `AddWidgtPostgreSql(connectionString)` | Widget records in PostgreSQL. Brings its own migrations, so `MigrateWidgtDatabaseAsync` works. |
+| `Widgt.Storage.AzureBlobs` | `AddWidgtAzureBlobs(configuration)` | Every revision in Azure Blob Storage. Reads `Widgt:AzureBlobs`. |
+| `Widgt.Redis` | `AddWidgtRedis(configuration)` | Change notices and the SignalR backplane over Redis. Reads `Widgt:Redis`. |
+
+```csharp
+builder.Services.AddWidgt(builder.Configuration);
+builder.Services.AddWidgtPostgreSql(builder.Configuration.GetConnectionString("WidgtPostgreSql")!);
+builder.Services.AddWidgtAzureBlobs(builder.Configuration);
+builder.Services.AddWidgtRedis(builder.Configuration);
+```
+
+Use all three together. See [Deployment](deployment.md#more-than-one-instance) for how instances keep in step.
+
 ## Server side scripts
 
 To run [server side features](server-features.md), add the Smolt handler. You can set its limits in code as well as in
