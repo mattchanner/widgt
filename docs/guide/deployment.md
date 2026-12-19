@@ -35,7 +35,8 @@ orchestrator's readiness probe at it.
 
 Set `OTEL_EXPORTER_OTLP_ENDPOINT` to an OpenTelemetry collector and the server sends it traces, metrics and logs over
 OTLP: its own, ASP.NET Core's (every request, Kestrel's connections) and Widgt's. Without it the server sends nothing.
-The service is named `widgt`; the other standard `OTEL_*` variables, such as `OTEL_EXPORTER_OTLP_HEADERS`, work too.
+The service is named `widgt` unless `OTEL_SERVICE_NAME` names it (Aspire sets it to each resource's name); the other
+standard `OTEL_*` variables, such as `OTEL_EXPORTER_OTLP_HEADERS`, work too.
 
 To try it, run the standalone Aspire dashboard and point the server at it:
 
@@ -95,7 +96,7 @@ instance that missed a notice catches up. Each instance still serves widget file
 never waits on blob storage.
 
 The load balancer doesn't need sticky sessions for Widgt's own hub clients (`<widgt-widget>`, `WidgtClient`, the
-dashboard sample, live reload): they connect with WebSockets straight away, skipping SignalR's negotiate request, so
+server's gallery page, the dashboard sample, live reload): they connect with WebSockets straight away, skipping SignalR's negotiate request, so
 one request does it all. It must pass WebSockets through. A SignalR client of your own that negotiates first does need
 sticky sessions, or the same `skipNegotiation` and WebSockets settings.
 

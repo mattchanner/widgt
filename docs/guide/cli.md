@@ -103,7 +103,7 @@ each deploy.
 | Code | Meaning |
 |---|---|
 | 0 | It worked. |
-| 1 | The widget is invalid, the server refused it (including a wrong API key), or a folder was not usable. |
+| 1 | A widget is invalid, the server refused it (including a wrong API key), a folder was not usable, or a pattern matched nothing. |
 | 2 | The command line was wrong: an unknown command or option, or a missing argument. |
 | 3 | The server could not be reached. |
 

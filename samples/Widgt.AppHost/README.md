@@ -47,3 +47,11 @@ rm -rf samples/Widgt.AppHost/.data
 ```
 
 Pass `--Widgt:Ephemeral=true` to start with nothing and keep nothing, as the tests do.
+
+## The container tunnel is off
+
+The `widgt` load balancer runs in a container and forwards to the servers, which run on your machine. Aspire 17.0.2's
+container tunnel fails to route to them ("Container tunnel service widgt-a-1 should have valid address at this point"),
+so the load balancer never starts. The AppHost turns the tunnel off (`ASPIRE_ENABLE_CONTAINER_TUNNEL=false`), and
+containers reach the servers through Docker's host gateway instead. Set the variable to `true` yourself to try the
+tunnel again on a later Aspire.
