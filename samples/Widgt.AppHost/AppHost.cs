@@ -6,11 +6,6 @@
 // management, so never use it as a deployment template. See README.md.
 var builder = DistributedApplication.CreateBuilder(args);
 
-// Aspire 17.0.2's container tunnel fails to give the load balancer container a route to the server projects under
-// `dotnet run` ("Container tunnel service widgt-a-1 should have valid address at this point"), so the load balancer
-// never starts. Without the tunnel, containers reach host projects through Docker's host gateway, which works.
-builder.Configuration["ASPIRE_ENABLE_CONTAINER_TUNNEL"] ??= "false";
-
 // Tests run without data volumes, so every run starts from empty containers.
 var persistent = !string.Equals(builder.Configuration["Widgt:Ephemeral"], "true", StringComparison.OrdinalIgnoreCase);
 
@@ -44,6 +39,10 @@ var servers = new[] { "widgt-a", "widgt-b" }
     .Select(name =>
         builder
             .AddDotnetProject(name, "../../src/Widgt.Server/Widgt.Server.csproj")
+            // Both servers are the same project, so both would take port 9000 from its launch profile; under `dotnet run`
+            // Aspire's container tunnel then can't route to them ("Container tunnel service widgt-a-1 should have valid
+            // address at this point") and the load balancer never starts. Let Aspire pick their ports instead.
+            .WithEndpoint("http", endpoint => endpoint.Port = null)
             .WithEnvironment("ConnectionStrings__WidgtPostgreSql", database)
             .WithEnvironment("Widgt__AzureBlobs__ConnectionString", blobs)
             .WithEnvironment("Widgt__Redis__Configuration", redis)

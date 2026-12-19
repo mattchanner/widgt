@@ -5,7 +5,7 @@ shape as a production deployment with [more than one instance](../../docs/guide/
 
 | Resource | What it is |
 | --- | --- |
-| `widgt-a`, `widgt-b` | Two Widgt servers, each with its own widget folder. |
+| `widgt-a`, `widgt-b` | Two Widgt servers, each with its own widget folder, on ports Aspire picks. |
 | `widgt` | A YARP load balancer in front of both. This is the address to use. |
 | `postgres` / `widgt-db` | PostgreSQL, holding the record of what's deployed. |
 | `storage` / `widgt-blobs` | Azurite, the Azure Storage emulator, holding every revision of every widget. |
@@ -47,11 +47,3 @@ rm -rf samples/Widgt.AppHost/.data
 ```
 
 Pass `--Widgt:Ephemeral=true` to start with nothing and keep nothing, as the tests do.
-
-## The container tunnel is off
-
-The `widgt` load balancer runs in a container and forwards to the servers, which run on your machine. Aspire 17.0.2's
-container tunnel fails to route to them ("Container tunnel service widgt-a-1 should have valid address at this point"),
-so the load balancer never starts. The AppHost turns the tunnel off (`ASPIRE_ENABLE_CONTAINER_TUNNEL=false`), and
-containers reach the servers through Docker's host gateway instead. Set the variable to `true` yourself to try the
-tunnel again on a later Aspire.
