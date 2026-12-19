@@ -57,6 +57,21 @@ one.
 
 Relative paths are relative to the app's content root, which is the folder the server runs from.
 
+## More than one instance
+
+These settings are read by the Widgt server. In your own app, call the matching `AddWidgt…` method instead (see
+[Adding Widgt to your app](hosting.md#more-than-one-instance)). See [Deployment](deployment.md#more-than-one-instance)
+for why all three are needed.
+
+| Setting | Default | |
+| --- | --- | --- |
+| `ConnectionStrings:WidgtPostgreSql` | | A PostgreSQL connection string. When set, it is used instead of `ConnectionStrings:Widgt`. |
+| `Widgt:AzureBlobs:ConnectionString` | | An Azure Storage connection string. Every widget revision is kept there. |
+| `Widgt:AzureBlobs:Container` | `widgt` | The blob container. It is created if it doesn't exist. |
+| `Widgt:Redis:Configuration` | | A StackExchange.Redis configuration string, such as `redis:6379`. |
+| `Widgt:Redis:ChannelPrefix` | `widgt` | Starts every Redis channel Widgt uses, so several deployments can share one Redis. |
+| `Widgt:Sync:ReconcileSeconds` | `60` | How often each instance checks it has every widget the database lists. `0` turns it off. |
+
 ## URLs
 
 | Setting | Default | |

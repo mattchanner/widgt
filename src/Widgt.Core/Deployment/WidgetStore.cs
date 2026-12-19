@@ -54,12 +54,19 @@ public sealed partial class WidgetStore
     }
 
     /// <summary>Moves the live files of a widget into its version archive, returning the new version id.</summary>
-    public string ArchiveLive(string slug, DateTimeOffset now)
+    public string ArchiveLive(string slug, DateTimeOffset now) =>
+        ArchiveLive(slug, now.UtcDateTime.ToString(VersionIdFormat, CultureInfo.InvariantCulture));
+
+    /// <summary>
+    /// Moves the live files of a widget into its version archive under <paramref name="versionId"/> (its revision),
+    /// with a <c>-N</c> suffix if that id is taken, returning the id used.
+    /// </summary>
+    public string ArchiveLive(string slug, string versionId)
     {
+        ArgumentException.ThrowIfNullOrEmpty(versionId);
         var versions = VersionsDirectory(slug);
         Directory.CreateDirectory(versions);
 
-        var versionId = now.UtcDateTime.ToString(VersionIdFormat, CultureInfo.InvariantCulture);
         var target = Path.Combine(versions, versionId);
         for (var suffix = 1; Directory.Exists(target); suffix++)
         {
@@ -94,6 +101,48 @@ public sealed partial class WidgetStore
                 Thread.Sleep(Math.Min(25 * attempt, 200));
             }
         }
+    }
+
+    private string RevisionsRoot => Path.Combine(Root, ".revisions");
+
+    private string RevisionFile(string slug) => Path.Combine(RevisionsRoot, CheckSlug(slug));
+
+    /// <summary>The revision whose files this instance has unpacked as the live copy, or null when there is none.</summary>
+    public string? ReadLocalRevision(string slug)
+    {
+        var file = RevisionFile(slug);
+        if (!File.Exists(file))
+            return null;
+        var revision = File.ReadAllText(file).Trim();
+        return revision.Length == 0 ? null : revision;
+    }
+
+    /// <summary>Records which revision the live copy of a widget is.</summary>
+    public void WriteLocalRevision(string slug, string revision)
+    {
+        Directory.CreateDirectory(RevisionsRoot);
+        File.WriteAllText(RevisionFile(slug), revision);
+    }
+
+    /// <summary>Forgets which revision a widget's live copy was, when the widget is removed.</summary>
+    public void DeleteLocalRevision(string slug) => DeleteQuietly(RevisionFile(slug));
+
+    /// <summary>
+    /// A new revision for a widget: <paramref name="now"/> in the version id format, with a <c>-N</c> suffix while that id
+    /// is already an archived version or the live revision here.
+    /// </summary>
+    public string NewRevision(string slug, DateTimeOffset now)
+    {
+        var id = now.UtcDateTime.ToString(VersionIdFormat, CultureInfo.InvariantCulture);
+        var live = ReadLocalRevision(slug);
+        var revision = id;
+        for (
+            var suffix = 1;
+            revision == live || Directory.Exists(Path.Combine(VersionsDirectory(slug), revision));
+            suffix++
+        )
+            revision = $"{id}-{suffix}";
+        return revision;
     }
 
     /// <summary>Gets the directory of an archived version, or null when it does not exist.</summary>
@@ -172,7 +221,25 @@ public sealed partial class WidgetStore
     private static string CheckSlug(string slug) =>
         IsValidSlug(slug) ? slug : throw new ArgumentException($"\"{slug}\" is not a valid widget slug.", nameof(slug));
 
-    private static DateTimeOffset ParseVersionTime(string versionId) =>
+    /// <summary>The slugs this instance has live files for.</summary>
+    public IReadOnlyList<string> LocalSlugs() =>
+        [.. Directory.EnumerateDirectories(Root).Select(Path.GetFileName).OfType<string>().Where(IsValidSlug)];
+
+    /// <summary>When a version id (a revision) was made, or <see cref="DateTimeOffset.MinValue"/> for another shape.</summary>
+    /// <summary>
+    /// True for a version id or revision in the form Widgt makes them (<c>yyyyMMdd'T'HHmmssfff'Z'</c>, optionally
+    /// <c>-N</c>), so an id from a request can't name anything else in a store.
+    /// </summary>
+    public static bool IsRevision(string? id) =>
+        id is not null
+        && System.Text.RegularExpressions.Regex.IsMatch(
+            id,
+            @"\A[0-9]{8}T[0-9]{9}Z(-[0-9]{1,9})?\z",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant
+        )
+        && ParseVersionTime(id) != DateTimeOffset.MinValue;
+
+    internal static DateTimeOffset ParseVersionTime(string versionId) =>
         DateTimeOffset.TryParseExact(
             versionId.Split('-')[0],
             VersionIdFormat,

@@ -8,7 +8,9 @@ using Widgt.Server;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddWidgt(builder.Configuration);
-builder.Services.AddWidgtSqlite(builder.Configuration.GetConnectionString("Widgt") ?? "Data Source=data/widgt.db");
+
+// SQLite by default; PostgreSQL, blob storage and Redis when configured, so several instances can share widgets.
+var scaleOutWarning = builder.Services.AddWidgtStorage(builder.Configuration);
 
 // Server side feature scripts are off unless enabled. They run sandboxed, with per request limits.
 if (builder.Configuration.GetValue<bool>("Widgt:Scripting:Smolt"))
@@ -48,6 +50,9 @@ app.Logger.LogInformation(
         _ => "disabled (configure Widgt:Security:ApiKeys)",
     }
 );
+
+if (scaleOutWarning is not null)
+    app.Logger.LogWarning("{ScaleOutWarning}", scaleOutWarning);
 
 await app.Services.MigrateWidgtDatabaseAsync();
 await app.RunAsync();
