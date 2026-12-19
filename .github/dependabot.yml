@@ -11,6 +11,8 @@ updates:
         patterns: ["xunit*", "Microsoft.Testing.*"]
       opentelemetry:
         patterns: ["OpenTelemetry*"]
+      scale-out:
+        patterns: ["Azure.*", "StackExchange.Redis", "Npgsql.*", "Testcontainers*"]
     ignore:
       # 11.x of these needs .NET 11; the projects target .NET 10. Take majors with the SDK move, not from Dependabot.
       - dependency-name: "Microsoft.AspNetCore.*"

@@ -49,6 +49,7 @@ public static class WidgtServiceCollectionExtensions
                 "Widgt:Limits values must be positive."
             )
             .Validate(o => o.MaxRetainedVersions >= 0, "Widgt:MaxRetainedVersions must not be negative.")
+            .Validate(o => o.Sync.ReconcileSeconds >= 0, "Widgt:Sync:ReconcileSeconds must not be negative.")
             .ValidateOnStart();
         services.AddSingleton<IPostConfigureOptions<WidgtOptions>, ResolveWidgtPaths>();
 
@@ -60,14 +61,20 @@ public static class WidgtServiceCollectionExtensions
         services.TryAddSingleton<IWidgetRegistry, WidgetRegistry>();
         services.TryAddSingleton<IFeatureCatalog, FolderFeatureCatalog>();
         services.TryAddSingleton<IFeatureInjector, FeatureInjector>();
+        services.TryAddSingleton<IWidgetArchive, NullWidgetArchive>();
+        services.TryAddSingleton<IWidgetChangeBus, NullWidgetChangeBus>();
+        services.TryAddSingleton<DeploymentGate>();
+        services.TryAddSingleton<WidgetSynchronizer>();
         services.TryAddSingleton<IWidgetDeployer, WidgetDeployer>();
         services.TryAddSingleton<WidgetContentHandler>();
         services.TryAddSingleton<FeatureFileHandler>();
         services.AddHostedService<WidgtInitializer>();
+        services.AddHostedService<WidgetSyncService>();
         services.AddMetrics();
         services.AddHostedService<WidgtMetrics>();
 
         services.AddSignalR();
+        services.TryAddSingleton<WidgtHubInstance>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IWidgetLifecycleListener, SignalRWidgetNotifier>());
 
         services.AddProblemDetails();
