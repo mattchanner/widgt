@@ -94,8 +94,10 @@ the new revision from blob storage, usually within a second. Each instance also 
 instance that missed a notice catches up. Each instance still serves widget files from its own disk, so serving
 never waits on blob storage.
 
-**Turn on sticky sessions** (session affinity) at the load balancer. A SignalR client negotiates with one request and
-then connects with another, and both must reach the same instance.
+The load balancer doesn't need sticky sessions for Widgt's own hub clients (`<widgt-widget>`, `WidgtClient`, the
+dashboard sample, live reload): they connect with WebSockets straight away, skipping SignalR's negotiate request, so
+one request does it all. It must pass WebSockets through. A SignalR client of your own that negotiates first does need
+sticky sessions, or the same `skipNegotiation` and WebSockets settings.
 
 ### Moving an existing server to several instances
 

@@ -153,8 +153,8 @@ public sealed class TwoInstanceTests(AzuriteFixture azurite, RedisFixture redis,
             (_, _) => { },
             configure: options =>
             {
-                options.HttpMessageHandlerFactory = _ => second.Server.CreateHandler();
-                options.Transports = HttpTransportType.LongPolling;
+                options.WebSocketFactory = (context, token) =>
+                    second.Server.CreateWebSocketClient().ConnectAsync(context.Uri, token).AsValueTask();
             }
         );
         await connection.StartAsync();
@@ -179,8 +179,8 @@ public sealed class TwoInstanceTests(AzuriteFixture azurite, RedisFixture redis,
             (_, _) => { },
             configure: options =>
             {
-                options.HttpMessageHandlerFactory = _ => second.Server.CreateHandler();
-                options.Transports = HttpTransportType.LongPolling;
+                options.WebSocketFactory = (context, token) =>
+                    second.Server.CreateWebSocketClient().ConnectAsync(context.Uri, token).AsValueTask();
             }
         );
         await connection.StartAsync();

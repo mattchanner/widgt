@@ -203,7 +203,12 @@
 
   function connect(hub, key, base) {
     const connection = new window.signalR.HubConnectionBuilder()
-      .withUrl(new URL("hubs/widgt", base).toString())
+      .withUrl(new URL("hubs/widgt", base).toString(), {
+        // WebSockets straight away: negotiating first needs sticky sessions behind a load balancer.
+        skipNegotiation: true,
+        transport: window.signalR.HttpTransportType.WebSockets,
+        withCredentials: false,
+      })
       .withAutomaticReconnect(retryPolicy)
       .build();
     connection.on("WidgetDeployed", (widgetId, slug) => hub.elements.forEach((e) => e[deployed](slug)));
