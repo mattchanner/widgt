@@ -18,6 +18,7 @@ public sealed partial class WidgtInitializer(
     WidgetStore store,
     IWidgetRegistry registry,
     IWidgetDeployer deployer,
+    WidgetSynchronizer synchronizer,
     IOptions<WidgtOptions> options,
     ILogger<WidgtInitializer> logger
 ) : IHostedService
@@ -25,6 +26,8 @@ public sealed partial class WidgtInitializer(
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         store.ClearStaging();
+        // Scaled out: fetch whatever changed while this instance was away before loading the registry.
+        await synchronizer.SyncAllAsync(cancellationToken);
         await registry.InitializeAsync(cancellationToken);
         await SeedAsync(cancellationToken);
     }

@@ -16,6 +16,7 @@ namespace Widgt.Contracts;
 /// <param name="StartFilePath">The server relative path of the localized start file.</param>
 /// <param name="IconPath">The server relative path of the localized icon.</param>
 /// <param name="DeployedAt">When this version was deployed.</param>
+/// <param name="Revision">Which revision of the widget is live; a new one for every deploy and rollback.</param>
 /// <param name="PubSub">The topics the widget declares, or null when it doesn't use pub/sub.</param>
 public sealed record WidgetDto(
     [property: Description("The widget identifier (an IRI) from its manifest")] string Id,
@@ -28,6 +29,8 @@ public sealed record WidgetDto(
     [property: Description("The server relative path of the localized start file")] string? StartFilePath,
     [property: Description("The server relative path of the localized icon")] string? IconPath,
     [property: Description("When this version was deployed")] DateTimeOffset DeployedAt,
+    [property: Description("Which revision of the widget is live; a new one for every deploy and rollback")]
+        string? Revision = null,
     [property: Description("The pub/sub topics the widget declares, or null when it doesn't use pub/sub")]
         PubSubDeclarationDto? PubSub = null
 );

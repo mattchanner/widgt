@@ -231,6 +231,67 @@ public class WidgetDeployerTests : IDisposable
         Assert.Equal(new[] { "deployed:e-w", "deployed:e-w", "deployed:e-w" }, listener.Events);
     }
 
+    private const string RevisionPattern = @"^\d{8}T\d{9}Z(-\d+)?$";
+
+    [Fact]
+    public async Task Deploy_assigns_a_revision()
+    {
+        using var package = TestPackages.Simple("http://e/w");
+        var result = await deployer.DeployAsync(package);
+
+        Assert.Matches(RevisionPattern, result.Widget.Widget.Revision);
+        Assert.Equal(result.Widget.Widget.Revision, (await repository.FindBySlugAsync("e-w"))!.Revision);
+    }
+
+    [Fact]
+    public async Task Redeploy_archives_the_old_revision_under_its_own_id()
+    {
+        DeploymentResult first;
+        using (var v1 = TestPackages.Simple("http://e/w", version: "1.0"))
+            first = await deployer.DeployAsync(v1);
+        using (var v2 = TestPackages.Simple("http://e/w", version: "2.0"))
+        {
+            var second = await deployer.DeployAsync(v2);
+            Assert.NotEqual(first.Widget.Widget.Revision, second.Widget.Widget.Revision);
+            Assert.Equal(first.Widget.Widget.Revision, second.ReplacedVersionId);
+        }
+
+        Assert.Equal(first.Widget.Widget.Revision, deployer.GetVersions("e-w").First().VersionId);
+    }
+
+    [Fact]
+    public async Task The_local_marker_matches_the_live_revision()
+    {
+        using (var v1 = TestPackages.Simple("http://e/w", version: "1.0"))
+            await deployer.DeployAsync(v1);
+        using (var v2 = TestPackages.Simple("http://e/w", version: "2.0"))
+            await deployer.DeployAsync(v2);
+        Assert.True(registry.TryGet("e-w", out var live));
+        Assert.Equal(live.Widget.Revision, store.ReadLocalRevision("e-w"));
+
+        var restored = await deployer.RollbackAsync("e-w");
+
+        Assert.Equal(restored!.Widget.Revision, store.ReadLocalRevision("e-w"));
+        await deployer.UndeployAsync("e-w");
+        Assert.Null(store.ReadLocalRevision("e-w"));
+    }
+
+    [Fact]
+    public async Task A_rollback_is_a_new_revision()
+    {
+        DeploymentResult first;
+        using (var v1 = TestPackages.Simple("http://e/w", version: "1.0"))
+            first = await deployer.DeployAsync(v1);
+        using (var v2 = TestPackages.Simple("http://e/w", version: "2.0"))
+            await deployer.DeployAsync(v2);
+
+        var restored = await deployer.RollbackAsync("e-w", first.Widget.Widget.Revision);
+
+        Assert.Matches(RevisionPattern, restored!.Widget.Revision);
+        Assert.DoesNotContain(restored.Widget.Revision, deployer.GetVersions("e-w").Select(v => v.VersionId));
+        Assert.Equal("1.0", restored.Widget.Version);
+    }
+
     [Fact]
     public async Task Keeps_only_the_configured_number_of_versions()
     {
