@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2014-2026 Matt Channer
 
+using Widgt.Core.Features;
 using Widgt.Core.Localization;
 using Widgt.Core.Model;
 
@@ -86,6 +87,23 @@ public static class WidgetValidator
                 report.Warnings.Add(
                     $"<access origin=\"{access.Origin}\"> is not an origin (scheme://host[:port]) and is ignored."
                 );
+            }
+        }
+
+        var pubSubParameters = widget
+            .Features.Where(f => f.Name == PubSubDeclaration.FeatureName)
+            .SelectMany(f => f.Parameters)
+            .ToList();
+        foreach (var direction in new[] { PubSubDeclaration.PublishesParameter, PubSubDeclaration.SubscribesParameter })
+        {
+            foreach (var pattern in PubSubDeclaration.Patterns(pubSubParameters, direction))
+            {
+                if (!PubSubDeclaration.IsValidPattern(pattern))
+                {
+                    report.Warnings.Add(
+                        $"The pub/sub pattern \"{pattern}\" in <param name=\"{direction}\"> is not a topic, \"prefix.*\" or \"*\", and is ignored."
+                    );
+                }
             }
         }
 

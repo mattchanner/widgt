@@ -11,5 +11,9 @@
   <icon src="icon.svg"/>
   <content src="index.html"/>
   <!-- Required: without pub/sub there is nothing to show. -->
-  <feature name="http://widgt.com/pubsub"/>
+  <!-- It shows and sends any topic, so it declares them all. -->
+  <feature name="http://widgt.com/pubsub">
+    <param name="publishes" value="*"/>
+    <param name="subscribes" value="*"/>
+  </feature>
 </widget>

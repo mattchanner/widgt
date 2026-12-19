@@ -9,6 +9,7 @@
 //   const broker = WidgtPubSub.createBroker({
 //     frames: () => [...],                          // optional: the iframes taking part (default: every iframe in root)
 //     allow: ({ action, topic, widget }) => true,   // optional: decide who may publish or subscribe to what
+//     declarations: (widget, frame) => null,        // optional: the topics a widget declares (WidgetDto.pubSub)
 //     onMessage: ({ topic, data, from }) => {},     // optional: see every message, for logging
 //   });
 //   broker.publish("theme", "dark");               // the page can publish...
@@ -31,6 +32,26 @@
     return typeof topic === "string" && topic.length > 0 && topic.length <= MAX_TOPIC_LENGTH && (allowWildcard || topic !== "*");
   }
 
+  /** True for an exact topic, "prefix.*" or "*": the patterns a widget may declare. */
+  function isPattern(pattern) {
+    if (typeof pattern !== "string" || pattern.length === 0 || /\s/.test(pattern)) return false;
+    if (pattern === "*") return true;
+    if (pattern.slice(-2) === ".*") return pattern.length > 2 && pattern.slice(0, -2).indexOf("*") < 0;
+    return pattern.indexOf("*") < 0;
+  }
+
+  /** Whether every topic that topic (itself maybe a pattern) can match is matched by the declared pattern. */
+  function covers(pattern, topic) {
+    if (!isPattern(pattern)) return false;
+    if (pattern === "*") return true;
+    if (topic === "*") return false;
+    if (pattern.slice(-2) === ".*") {
+      var subject = topic.slice(-2) === ".*" ? topic.slice(0, -1) : topic;
+      return subject.indexOf(pattern.slice(0, -1)) === 0;
+    }
+    return pattern === topic;
+  }
+
   /** The origin to post to a frame with: its own, unless it is sandboxed into an opaque ("null") origin. */
   function targetOrigin(frame) {
     var sandbox = frame.getAttribute("sandbox");
@@ -46,6 +67,10 @@
     options = options || {};
     var root = options.root || global.document;
     var allow = options.allow || function () { return true; };
+    // The topics each widget declares in its config.xml, as the server reports them. The broker can't take a widget's
+    // own word for them, so the page supplies them.
+    var declarationsOf = options.declarations || null;
+    var warned = new Set();
     var onMessage = options.onMessage || function () {};
     var nameOf = options.name || function (frame) {
       return frame.getAttribute("data-widgt") || frame.title || frame.src;
@@ -140,6 +165,31 @@
         );
     }
 
+    /** Whether the widget's declared topics let it make this publish or subscribe. Refusals are logged once. */
+    function declared(request) {
+      if (!declarationsOf) return true;
+      var declaration;
+      try {
+        declaration = declarationsOf(request.widget, request.frame);
+      } catch (error) {
+        console.error("WidgtPubSub declarations failed, so " + request.widget + " was refused:", error);
+        return false;
+      }
+      if (!declaration || !declaration.restricted) return true;
+      var publishing = request.action === "publish";
+      var patterns = (publishing ? declaration.publishes : declaration.subscribes) || [];
+      if (Array.prototype.some.call(patterns, function (pattern) { return covers(pattern, request.topic); })) return true;
+      var key = request.widget + "\u0000" + request.action + "\u0000" + request.topic;
+      if (!warned.has(key)) {
+        warned.add(key);
+        console.warn(
+          "Widgt pub/sub: " + request.widget + " may not " + (publishing ? "publish" : "subscribe to") + " \"" +
+            request.topic + "\" (not declared in config.xml)."
+        );
+      }
+      return false;
+    }
+
     function receive(event) {
       var message = event.data;
       if (!message || message.protocol !== PROTOCOL || message.version !== VERSION) return;
@@ -157,13 +207,13 @@
           subscriptions.delete(event.source);
           break;
         case "subscribe":
-          if (isTopic(message.topic, true) && allow(request)) topicsOf(event.source).add(message.topic);
+          if (isTopic(message.topic, true) && declared(request) && allow(request)) topicsOf(event.source).add(message.topic);
           break;
         case "unsubscribe":
           if (isTopic(message.topic, true)) topicsOf(event.source).delete(message.topic);
           break;
         case "publish":
-          if (isTopic(message.topic, false) && message.topic.indexOf(HOST_PREFIX) !== 0 && allow(request)) {
+          if (isTopic(message.topic, false) && message.topic.indexOf(HOST_PREFIX) !== 0 && declared(request) && allow(request)) {
             dispatch(message.topic, message.data, widget, event.source);
           }
           break;
