@@ -208,6 +208,13 @@ function unpin(slug) {
     log(`Removed ${widgets.has(slug) ? displayName(widgets.get(slug)) : slug} from the board`);
 }
 
+/** The topics a widget declares in one direction, for the details panel; null when it doesn't use pub/sub. */
+function topics(pubSub, direction) {
+    if (!pubSub) return null;
+    if (!pubSub.restricted) return "Any topic (none declared)";
+    return pubSub[direction].length > 0 ? pubSub[direction].join(", ") : "None";
+}
+
 function showDetails(slug) {
     const widget = widgets.get(slug);
     if (!widget) return;
@@ -220,6 +227,8 @@ function showDetails(slug) {
         ["Declared size", widget.width && widget.height ? `${widget.width} × ${widget.height} pixels` : null],
         ["Start page", elements.board.querySelector(`.tile[data-slug="${CSS.escape(slug)}"] widgt-widget`)?.frame?.src],
         ["Deployed", widget.deployedAt ? new Date(widget.deployedAt).toLocaleString() : null],
+        ["Publishes", topics(widget.pubSub, "publishes")],
+        ["Subscribes", topics(widget.pubSub, "subscribes")],
     ];
 
     const list = document.getElementById("details-list");

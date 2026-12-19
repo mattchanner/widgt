@@ -49,6 +49,21 @@ public class DashboardTests(LiveServer server, BrowserFixture browser)
         await Expect(tile.Locator("widgt-widget").FrameLocator("iframe").Locator("#random")).ToBeVisibleAsync();
     }
 
+    [Fact]
+    public async Task Details_list_the_topics_a_widget_declares()
+    {
+        await server.DeployAsync(Samples.Path("life"));
+        var page = await OpenDashboardAsync();
+        var tile = await PinAsync(page, "Game of Life");
+
+        await tile.Locator("[data-action=details]").ClickAsync();
+
+        var details = page.Locator("#details-list");
+        await Expect(details).ToContainTextAsync("Publishes");
+        await Expect(details.Locator("dt:has-text('Publishes') + dd")).ToHaveTextAsync("life.state");
+        await Expect(details.Locator("dt:has-text('Subscribes') + dd")).ToHaveTextAsync("life.command, host.theme");
+    }
+
     private async Task<string> DeployPageAsync(string id, string name, string body)
     {
         var path = Path.Combine(server.HostPagesDirectory, Guid.NewGuid().ToString("n") + ".wgt");
