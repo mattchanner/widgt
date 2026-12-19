@@ -48,6 +48,86 @@ public sealed class DeployAndNewTests : IDisposable
         Assert.Equal("Game of Life", widget?.Name);
     }
 
+    private static Task<Cli.Result> DeployAsync(WidgtServerFactory server, params string[] paths) =>
+        Cli.RunAsync(
+            _ => server.CreateClient(),
+            ["deploy", .. paths, "--server", "http://localhost", "--api-key", WidgtServerFactory.ApiKey]
+        );
+
+    private string Packages(params string[] ids)
+    {
+        var folder = Path.Combine(root, "packages");
+        Directory.CreateDirectory(folder);
+        foreach (var id in ids)
+        {
+            using var package = TestPackages.Simple("http://e/" + id);
+            using var file = File.Create(Path.Combine(folder, id + ".wgt"));
+            package.CopyTo(file);
+        }
+        return folder;
+    }
+
+    [Fact]
+    public async Task Deploy_several_packages()
+    {
+        using var server = new WidgtServerFactory();
+        var packages = Packages("a", "b");
+
+        var result = await DeployAsync(server, LifeSource, Path.Combine(packages, "*.wgt"));
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Deployed life as example-org-widgt-life", result.Output);
+        Assert.Contains("Deployed a.wgt as e-a", result.Output);
+        Assert.Contains("Deployed b.wgt as e-b", result.Output);
+    }
+
+    [Fact]
+    public async Task A_pattern_that_matches_nothing_is_an_error()
+    {
+        using var server = new WidgtServerFactory();
+
+        var result = await DeployAsync(server, Path.Combine(root, "*.wgt"));
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains($"Nothing matches {Path.Combine(root, "*.wgt")}.", result.Error);
+    }
+
+    [Fact]
+    public async Task One_failure_does_not_stop_the_others()
+    {
+        using var server = new WidgtServerFactory();
+        var packages = Packages("a");
+        var broken = Path.Combine(root, "broken");
+        Directory.CreateDirectory(broken);
+
+        var result = await DeployAsync(server, broken, Path.Combine(packages, "a.wgt"));
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("Deployed a.wgt as e-a", result.Output);
+    }
+
+    [Fact]
+    public async Task Skip_existing_skips_the_same_version()
+    {
+        using var server = new WidgtServerFactory();
+        Assert.Equal(0, (await DeployAsync(server, LifeSource, "--skip-existing")).ExitCode);
+
+        var again = await DeployAsync(server, LifeSource, "--skip-existing");
+        var changed = CopyOfLife();
+        var config = Path.Combine(changed, "config.xml");
+        File.WriteAllText(
+            config,
+            File.ReadAllText(config)
+                .Replace("        version=\"1.0\"", "        version=\"1.1\"", StringComparison.Ordinal)
+        );
+        var newer = await DeployAsync(server, changed, "--skip-existing");
+
+        Assert.Equal(0, again.ExitCode);
+        Assert.Contains("Skipped life (1.0 is already deployed)", again.Output);
+        Assert.Contains("Deployed life as example-org-widgt-life", newer.Output);
+        Assert.Equal("1.1", (await server.CreateWidgtClient().GetWidgetAsync("example-org-widgt-life"))?.Version);
+    }
+
     [Fact]
     public async Task Deploy_prints_warnings()
     {

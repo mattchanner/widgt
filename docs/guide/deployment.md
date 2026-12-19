@@ -99,6 +99,18 @@ dashboard sample, live reload): they connect with WebSockets straight away, skip
 one request does it all. It must pass WebSockets through. A SignalR client of your own that negotiates first does need
 sticky sessions, or the same `skipNegotiation` and WebSockets settings.
 
+### Try it locally with Aspire
+
+[`samples/Widgt.AppHost`](https://github.com/mattchanner/widgt/tree/master/samples/Widgt.AppHost) starts two servers
+behind a load balancer, with PostgreSQL, Azurite and Redis in containers, the dashboard sample and the sample
+widgets, using one command:
+
+```bash
+dotnet run --project samples/Widgt.AppHost
+```
+
+Its README lists what to try. It opens management to anyone, so it's for your own machine only.
+
 ### Moving an existing server to several instances
 
 The new PostgreSQL database starts empty, and widgets deployed before the switch aren't in blob storage. After
