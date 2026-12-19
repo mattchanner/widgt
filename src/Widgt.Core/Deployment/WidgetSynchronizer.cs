@@ -21,9 +21,12 @@ public sealed partial class WidgetSynchronizer(
     IWidgetArchive archive,
     IOptions<WidgtOptions> options,
     ILogger<WidgetSynchronizer> logger,
-    DeploymentGate? gate = null
+    DeploymentGate? gate = null,
+    IEnumerable<IWidgetLifecycleListener>? listeners = null
 )
 {
+    private readonly IReadOnlyList<IWidgetLifecycleListener> listeners = [.. listeners ?? []];
+
     private readonly SemaphoreSlim semaphore = (gate ?? new DeploymentGate()).Semaphore;
 
     /// <summary>Brings one widget level with the database. Failures are logged; the old files stay live.</summary>
@@ -54,8 +57,17 @@ public sealed partial class WidgetSynchronizer(
             return;
 
         var slugs = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var widget in await repository.GetAllAsync(cancellationToken))
-            slugs.Add(widget.Slug);
+        try
+        {
+            foreach (var widget in await repository.GetAllAsync(cancellationToken))
+                slugs.Add(widget.Slug);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // The database is away: try again at the next message or reconcile, and keep serving what we have.
+            LogSyncAllFailed(ex);
+            return;
+        }
         foreach (var model in registry.GetAll())
             slugs.Add(model.Slug);
         foreach (var slug in store.LocalSlugs())
@@ -72,6 +84,16 @@ public sealed partial class WidgetSynchronizer(
 
         if (wanted is null)
         {
+            // Files with no revision marker were deployed before this instance shared a database (or by hand):
+            // they were never in the shared database, so their absence from it says nothing. Keep them.
+            if (store.ReadLocalRevision(slug) is null)
+            {
+                if (Directory.Exists(live))
+                    LogKeptUnshared(slug);
+                return;
+            }
+
+            registry.TryGet(slug, out var removed);
             if (registry.Remove(slug) || Directory.Exists(live))
                 LogRemoved(slug);
             var trash = store.NewStagingPath();
@@ -80,6 +102,8 @@ public sealed partial class WidgetSynchronizer(
             WidgetStore.DeleteQuietly(trash);
             WidgetStore.DeleteQuietly(store.VersionsDirectory(slug));
             store.DeleteLocalRevision(slug);
+            if (removed is not null)
+                await NotifyAsync(l => l.OnUndeployedAsync(removed, cancellationToken));
             return;
         }
 
@@ -123,8 +147,11 @@ public sealed partial class WidgetSynchronizer(
             }
 
             store.WriteLocalRevision(slug, wanted.Revision);
-            registry.Set(new WidgetModel(wanted, live));
+            var model = new WidgetModel(wanted, live);
+            registry.Set(model);
             LogSynced(slug, wanted.Revision);
+            // Only now: this instance's clients reload from this instance, which serves the new files.
+            await NotifyAsync(l => l.OnDeployedAsync(model, cancellationToken));
         }
         finally
         {
@@ -138,6 +165,36 @@ public sealed partial class WidgetSynchronizer(
         else
             store.PruneVersions(slug, keep);
     }
+
+    private async Task NotifyAsync(Func<IWidgetLifecycleListener, Task> notify)
+    {
+        foreach (var listener in listeners)
+        {
+            try
+            {
+                await notify(listener);
+            }
+            catch (Exception ex)
+            {
+                LogListenerFailed(ex, listener.GetType().Name);
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Listener {Listener} failed after a sync")]
+    private partial void LogListenerFailed(Exception exception, string listener);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Could not read the widgets from the database to check this instance; trying again later"
+    )]
+    private partial void LogSyncAllFailed(Exception exception);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Widget {Slug} is on this instance's disk but not in the shared database; keeping it. Redeploy it to share it."
+    )]
+    private partial void LogKeptUnshared(string slug);
 
     [LoggerMessage(
         Level = LogLevel.Information,

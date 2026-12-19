@@ -75,10 +75,13 @@ public sealed class WidgetSynchronizerTests : IDisposable
                 archive,
                 options,
                 NullLogger<WidgetSynchronizer>.Instance,
-                gate
+                gate,
+                [Heard]
             );
             subscription = bus.Subscribe((slug, ct) => Synchronizer.SyncAsync(slug, ct));
         }
+
+        public RecordingListener Heard { get; } = new();
 
         public WidgetStore Store { get; }
         public WidgetRegistry Registry { get; }
@@ -94,6 +97,112 @@ public sealed class WidgetSynchronizerTests : IDisposable
         }
 
         public void Dispose() => subscription.Dispose();
+    }
+
+    /// <summary>Records what this instance's listeners were told, and what it served at that moment.</summary>
+    private sealed class RecordingListener : IWidgetLifecycleListener
+    {
+        public Instance? Owner { get; set; }
+
+        public List<string> Events { get; } = [];
+
+        public Task OnDeployedAsync(Model.WidgetModel widget, CancellationToken cancellationToken)
+        {
+            Events.Add($"deployed {widget.Slug}: {Owner?.Served(widget.Slug)}");
+            return Task.CompletedTask;
+        }
+
+        public Task OnUndeployedAsync(Model.WidgetModel widget, CancellationToken cancellationToken)
+        {
+            Events.Add($"removed {widget.Slug}: {Owner?.Served(widget.Slug)}");
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FailingRepository : IWidgetRepository
+    {
+        public Task<IReadOnlyList<Model.Widget>> GetAllAsync(CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("The database is down.");
+
+        public Task<Model.Widget?> FindBySlugAsync(string slug, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("The database is down.");
+
+        public Task UpsertAsync(Model.Widget widget, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("The database is down.");
+
+        public Task<bool> DeleteAsync(string slug, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("The database is down.");
+    }
+
+    [Fact]
+    public async Task Sync_tells_this_instances_listeners_once_the_new_files_are_served()
+    {
+        b.Heard.Owner = b;
+        await DeployAsync(a, "1.0", "one");
+        await a.Deployer.UndeployAsync("e-w");
+
+        Assert.Equal(["deployed e-w: one", "removed e-w: "], b.Heard.Events);
+    }
+
+    [Fact]
+    public async Task A_database_failure_during_sync_all_is_logged_not_thrown()
+    {
+        var options = Options.Create(
+            new WidgtOptions { DeployDirectory = Path.Combine(root, "c"), FeatureDirectory = root }
+        );
+        var store = new WidgetStore(options);
+        var failing = new FailingRepository();
+        var synchronizer = new WidgetSynchronizer(
+            store,
+            new WidgetRegistry(failing, store, NullLogger<WidgetRegistry>.Instance),
+            failing,
+            archive,
+            options,
+            NullLogger<WidgetSynchronizer>.Instance
+        );
+
+        await synchronizer.SyncAllAsync(default);
+    }
+
+    [Fact]
+    public async Task Sync_all_keeps_widgets_this_instance_had_before_scaling_out()
+    {
+        // Deployed before scale-out: live files, but no revision marker, and a new, empty shared database.
+        var live = b.Store.LiveDirectory("e-old");
+        Directory.CreateDirectory(live);
+        File.WriteAllText(Path.Combine(live, "index.html"), "old");
+
+        await b.Synchronizer.SyncAllAsync(default);
+
+        Assert.True(File.Exists(Path.Combine(live, "index.html")));
+    }
+
+    [Theory]
+    [InlineData("../e-other/{0}")]
+    [InlineData("{0}/../../e-other/{0}")]
+    [InlineData("not-a-revision")]
+    public async Task Rollback_refuses_an_id_that_is_not_a_revision(string pattern)
+    {
+        await DeployAsync(a, "1.0", "one");
+        using (var other = TestPackages.Simple("http://e/other", body: "other"))
+            await a.Deployer.DeployAsync(other);
+        var otherRevision = a.Store.ReadLocalRevision("e-other")!;
+        // Whatever a store makes of such a name, the archive could answer with another widget's files.
+        var id = string.Format(System.Globalization.CultureInfo.InvariantCulture, pattern, otherRevision);
+        await archive.PutAsync("e-w", id, new MemoryStream(await ReadAllAsync("e-other", otherRevision)), default);
+
+        var restored = await a.Deployer.RollbackAsync("e-w", id);
+
+        Assert.Null(restored);
+        Assert.Equal("one", a.Served("e-w"));
+    }
+
+    private async Task<byte[]> ReadAllAsync(string slug, string revision)
+    {
+        await using var zip = (await archive.OpenAsync(slug, revision, default))!;
+        using var copy = new MemoryStream();
+        await zip.CopyToAsync(copy);
+        return copy.ToArray();
     }
 
     private static async Task<DeploymentResult> DeployAsync(Instance on, string version, string body)

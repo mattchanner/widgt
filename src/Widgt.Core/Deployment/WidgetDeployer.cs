@@ -305,7 +305,8 @@ public sealed partial class WidgetDeployer(
         try
         {
             versionId ??= (await GetVersionsAsync(slug, cancellationToken)).FirstOrDefault()?.VersionId;
-            if (versionId is null)
+            // Only ids Widgt makes, so an id from a request can't reach another widget's files or blobs.
+            if (versionId is null || !WidgetStore.IsRevision(versionId))
                 return null;
 
             // Copy rather than move the archived version, so it stays available.

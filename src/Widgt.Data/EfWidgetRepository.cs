@@ -29,6 +29,26 @@ public sealed class EfWidgetRepository(IDbContextFactory<WidgtDbContext> context
     {
         ArgumentNullException.ThrowIfNull(widget);
 
+        // Another instance can save the same widget between our read and our write: its row is then already gone
+        // (a concurrency error) or already there (a unique key error). Saving again over it makes the last save win.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await UpsertOnceAsync(widget, cancellationToken);
+                return;
+            }
+            catch (DbUpdateException) when (attempt < MaxUpsertAttempts)
+            {
+                await Task.Delay(Random.Shared.Next(10, 50 * attempt), cancellationToken);
+            }
+        }
+    }
+
+    private const int MaxUpsertAttempts = 5;
+
+    private async Task UpsertOnceAsync(Widget widget, CancellationToken cancellationToken)
+    {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 

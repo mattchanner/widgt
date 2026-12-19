@@ -74,6 +74,7 @@ public static class WidgtServiceCollectionExtensions
         services.AddHostedService<WidgtMetrics>();
 
         services.AddSignalR();
+        services.TryAddSingleton<WidgtHubInstance>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IWidgetLifecycleListener, SignalRWidgetNotifier>());
 
         services.AddProblemDetails();

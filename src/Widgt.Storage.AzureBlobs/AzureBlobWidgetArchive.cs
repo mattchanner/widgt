@@ -23,6 +23,8 @@ public sealed class AzureBlobWidgetArchive(BlobContainerClient container) : IWid
     /// <inheritdoc />
     public async Task PutAsync(string slug, string revision, Stream zip, CancellationToken cancellationToken)
     {
+        if (!IsPlainName(slug) || !IsPlainName(revision))
+            throw new ArgumentException($"\"{slug}/{revision}\" is not a widget revision.", nameof(revision));
         await EnsureContainerAsync(cancellationToken);
         await container.GetBlobClient(Name(slug, revision)).UploadAsync(zip, overwrite: true, cancellationToken);
     }
@@ -30,6 +32,8 @@ public sealed class AzureBlobWidgetArchive(BlobContainerClient container) : IWid
     /// <inheritdoc />
     public async Task<Stream?> OpenAsync(string slug, string revision, CancellationToken cancellationToken)
     {
+        if (!IsPlainName(slug) || !IsPlainName(revision))
+            return null;
         try
         {
             var buffer = new MemoryStream();
@@ -47,6 +51,8 @@ public sealed class AzureBlobWidgetArchive(BlobContainerClient container) : IWid
     public async Task<IReadOnlyList<string>> ListAsync(string slug, CancellationToken cancellationToken)
     {
         var revisions = new List<string>();
+        if (!IsPlainName(slug))
+            return revisions;
         try
         {
             await foreach (
@@ -70,6 +76,8 @@ public sealed class AzureBlobWidgetArchive(BlobContainerClient container) : IWid
     /// <inheritdoc />
     public async Task DeleteAsync(string slug, string? revision, CancellationToken cancellationToken)
     {
+        if (!IsPlainName(slug) || (revision is not null && !IsPlainName(revision)))
+            return;
         var revisions = revision is null ? await ListAsync(slug, cancellationToken) : [revision];
         foreach (var each in revisions)
         {
@@ -104,6 +112,13 @@ public sealed class AzureBlobWidgetArchive(BlobContainerClient container) : IWid
             creating.Release();
         }
     }
+
+    /// <summary>One path segment: no separators and no dot segments, so a name can't reach another widget's blobs.</summary>
+    private static bool IsPlainName(string name) =>
+        !string.IsNullOrEmpty(name)
+        && name is not ("." or "..")
+        && name.IndexOfAny(['/', '\\', '?', '#', '%']) < 0
+        && !name.Any(char.IsControl);
 
     private static string Prefix(string slug) => slug + "/";
 
