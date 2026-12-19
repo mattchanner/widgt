@@ -70,6 +70,8 @@
           ...document.querySelectorAll("iframe"),
           ...Array.from(elements, (element) => element.frame).filter(Boolean),
         ],
+        // A widget's declared topics come from the server's description of it, never from the widget itself.
+        declarations: (name, frame) => elementOf(frame)?.widget?.pubSub ?? null,
       })
     : null;
   window.WidgtHost = Object.freeze({ broker });
