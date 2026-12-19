@@ -72,6 +72,20 @@ var dashboard = builder
 foreach (var server in servers)
     server.WithEnvironment("Widgt__Security__CorsOrigins__0", dashboard.GetEndpoint("http"));
 
+// Deploys the sample widgets once the servers are up, through the load balancer as anyone would, and leaves alone any
+// already deployed at the same version, so a restart doesn't redeploy them.
+builder
+    .AddDotnetProject("seed", "../../src/Widgt.Cli/Widgt.Cli.csproj")
+    .WithArgs(context =>
+    {
+        context.Args.Add("deploy");
+        context.Args.Add("--skip-existing");
+        context.Args.Add("--server");
+        context.Args.Add(widgt.GetEndpoint("http"));
+        context.Args.Add(Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", "widgets", "*.wgt")));
+    })
+    .WaitFor(widgt);
+
 builder.Build().Run();
 
 /// <summary>The AppHost's entry point, public so tests can start it.</summary>

@@ -30,6 +30,26 @@ public sealed class AppHostTests(AppHostFixture fixture)
     }
 
     [Fact]
+    public async Task The_samples_are_deployed()
+    {
+        Docker.Require();
+        using var timeout = new CancellationTokenSource(AppHostFixture.StartUp);
+
+        var seed = await fixture.App.ResourceNotifications.WaitForResourceAsync(
+            "seed",
+            e => KnownResourceStates.TerminalStates.Contains(e.Snapshot.State?.Text),
+            timeout.Token
+        );
+
+        Assert.Equal(0, seed.Snapshot.ExitCode);
+        using var widgt = fixture.App.CreateHttpClient("widgt");
+        var listed = await widgt.GetFromJsonAsync<JsonElement[]>("/api/widgt", timeout.Token);
+        var names = listed!.Select(w => w.GetProperty("slug").GetString()).ToArray();
+        foreach (var sample in new[] { "life", "messages", "proverbs", "world-clocks", "bubble-blast" })
+            Assert.Contains(names, slug => slug!.Contains(sample, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task The_dashboard_points_at_the_servers()
     {
         Docker.Require();
