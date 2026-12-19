@@ -45,6 +45,13 @@ export Widgt__Security__ApiKeys__0="$(openssl rand -hex 32)"
 curl -H "X-Api-Key: $Widgt__Security__ApiKeys__0" -F "widget=@samples/widgets/life.wgt" http://localhost:9000/api/widgt
 ```
 
+To try two servers behind a load balancer, with PostgreSQL, Azurite and Redis in containers (needs Docker), see
+[Widgt on Aspire](samples/Widgt.AppHost/README.md):
+
+```bash
+dotnet run --project samples/Widgt.AppHost
+```
+
 ### Docker
 
 ```bash

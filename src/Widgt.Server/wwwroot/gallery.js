@@ -295,7 +295,7 @@
         addFeed(`Removed ${nameOf(widget)}`);
     }
 
-    const connection = new signalR.HubConnectionBuilder().withUrl("/hubs/widgt").withAutomaticReconnect().build();
+    const connection = new signalR.HubConnectionBuilder().withUrl("/hubs/widgt", { skipNegotiation: true, transport: signalR.HttpTransportType.WebSockets, withCredentials: false }).withAutomaticReconnect().build();
     connection.on("WidgetDeployed", onDeployed);
     connection.on("WidgetUndeployed", onUndeployed);
     connection.onreconnecting(() => { status.textContent = "reconnecting…"; });

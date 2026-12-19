@@ -276,7 +276,7 @@ try {
 // Live updates for the catalogue; the elements reload their own widgets. Credentials are off because the board
 // doesn't need cookies, and the server's CORS policy doesn't allow them.
 const hub = new signalR.HubConnectionBuilder()
-    .withUrl(serverUrl("/hubs/widgt"), { withCredentials: false })
+    .withUrl(serverUrl("/hubs/widgt"), { skipNegotiation: true, transport: signalR.HttpTransportType.WebSockets, withCredentials: false })
     .withAutomaticReconnect()
     .build();
 

@@ -73,6 +73,13 @@ Deployed hello as example-com-widgets-hello
 
 `--json` prints `{ deployed, id, slug, version, warnings, errors }` instead, for scripts.
 
+Give several folders or packages, or a pattern such as `samples/widgets/*.wgt` (the tool expands it, so it works in
+any shell), to deploy each in turn. One that fails doesn't stop the rest, and the exit code is non-zero if any failed.
+A pattern that matches nothing is an error. With `--json`, each result is a line of its own.
+
+`--skip-existing` leaves a widget alone when the server already has the same version of it, printing
+`Skipped life (1.0 is already deployed)`. Use it to seed a server without redeploying what is already there.
+
 `deploy` doesn't follow redirects, because following one would send the key to wherever it points. If the server
 answers with one, `deploy` prints where it points and stops; use that address if it is the Widgt server.
 
@@ -96,7 +103,7 @@ each deploy.
 | Code | Meaning |
 |---|---|
 | 0 | It worked. |
-| 1 | The widget is invalid, the server refused it (including a wrong API key), or a folder was not usable. |
+| 1 | A widget is invalid, the server refused it (including a wrong API key), a folder was not usable, or a pattern matched nothing. |
 | 2 | The command line was wrong: an unknown command or option, or a missing argument. |
 | 3 | The server could not be reached. |
 

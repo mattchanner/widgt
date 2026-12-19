@@ -513,8 +513,8 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
             (_, _) => { },
             configure: options =>
             {
-                options.HttpMessageHandlerFactory = _ => factory.Server.CreateHandler();
-                options.Transports = HttpTransportType.LongPolling;
+                options.WebSocketFactory = (context, token) =>
+                    factory.Server.CreateWebSocketClient().ConnectAsync(context.Uri, token).AsValueTask();
             }
         );
         await connection.StartAsync();
