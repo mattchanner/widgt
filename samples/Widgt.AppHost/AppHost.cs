@@ -6,6 +6,11 @@
 // management, so never use it as a deployment template. See README.md.
 var builder = DistributedApplication.CreateBuilder(args);
 
+// Aspire 17.0.2's container tunnel fails to give the load balancer container a route to the server projects under
+// `dotnet run` ("Container tunnel service widgt-a-1 should have valid address at this point"), so the load balancer
+// never starts. Without the tunnel, containers reach host projects through Docker's host gateway, which works.
+builder.Configuration["ASPIRE_ENABLE_CONTAINER_TUNNEL"] ??= "false";
+
 // Tests run without data volumes, so every run starts from empty containers.
 var persistent = !string.Equals(builder.Configuration["Widgt:Ephemeral"], "true", StringComparison.OrdinalIgnoreCase);
 
