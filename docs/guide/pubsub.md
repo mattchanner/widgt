@@ -47,6 +47,35 @@ const unsubscribe = pubsub?.subscribe("calendar.day", (data, message) => {
 > A widget doesn't know which page hosts it, so whatever it publishes reaches any page that embeds it. Don't publish
 > secrets.
 
+### Declaring topics
+
+A widget can say which topics it publishes and subscribes to, with `<param>`s on the feature:
+
+```xml
+<feature name="http://widgt.com/pubsub">
+  <param name="publishes" value="life.state"/>
+  <param name="subscribes" value="life.command host.theme"/>
+</feature>
+```
+
+- Each value is a space-separated list of patterns, and several `<param>`s with the same name add up.
+- A pattern is an exact topic, `prefix.*`, or `*`.
+  - `prefix.*` matches any topic that starts with `prefix.`, dot included, so `life.*` matches `life.state` but not
+    `lifestyle` or `life`.
+  - `*` matches everything. A widget subscribes to `"*"` only if it declares `*` in `subscribes`.
+- Anything else, such as `**` or `life.*.x`, is ignored, and the deploy warns about it.
+
+A widget that declares neither is **unrestricted**: it can publish and subscribe to anything, as before. Once it
+declares either one, the host page enforces both, and a direction it leaves out means none. Requests to the host
+([below](#asking-the-host)) aren't topics, and declarations don't affect them.
+
+The API lists each widget's declarations as `pubSub` (`publishes`, `subscribes` and `restricted`), or `null` when the
+widget doesn't use pub/sub. `<widgt-widget>` enforces them for you. With the bare broker, pass them in with the
+`declarations` option (see the next section).
+
+When the broker refuses a publish or a subscription, it logs it once to the host page's console. The widget isn't told:
+its message just doesn't arrive.
+
 ## In the host page
 
 Load the broker from your Widgt server, and create it **before** adding any widget iframes, so it hears each
@@ -68,6 +97,7 @@ Every iframe in the page takes part. `createBroker` takes these options, all opt
 | --- | --- |
 | `root` | Only iframes inside this element take part. Defaults to the whole document. |
 | `name(frame)` | The name a widget's messages carry as `from`. Defaults to the frame's `data-widgt` attribute, then its `title`, then its URL. |
+| `declarations(widget, frame)` | The topics the widget declares, as the API gives them in `pubSub`, or `null`. The broker refuses what they don't cover, before asking `allow`. Take them from your server's API, never from the widget. `<widgt-widget>` supplies them itself. |
 | `allow({ action, topic, method, widget, frame })` | Return `false` to refuse. `action` is `"publish"`, `"subscribe"` or `"request"` (with `method` set). Defaults to allowing everything. |
 | `onMessage({ topic, data, from })` | Called for every message, for example to log them. |
 
@@ -81,7 +111,7 @@ broker.dispose();                                       // stop brokering
 
 ### Deciding who can say what
 
-`allow` is where a host enforces its own rules. For example, to let only the calendar publish `calendar.*` topics:
+Declared topics are enforced without any code from you. `allow` is for rules of the host's own. For example, to let only the calendar publish `calendar.*` topics:
 
 ```js
 WidgtPubSub.createBroker({
