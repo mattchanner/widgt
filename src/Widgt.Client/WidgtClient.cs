@@ -108,7 +108,13 @@ public sealed class WidgtClient(HttpClient http, string? apiKey = null, string a
     )
     {
         var connection = new HubConnectionBuilder()
-            .WithUrl(new Uri(serverRoot, hubPath), options => configure?.Invoke(options))
+            .WithUrl(new Uri(serverRoot, hubPath), options =>
+            {
+                // WebSockets straight away: negotiating first needs sticky sessions behind a load balancer.
+                options.SkipNegotiation = true;
+                options.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.WebSockets;
+                configure?.Invoke(options);
+            })
             .WithAutomaticReconnect()
             .Build();
 

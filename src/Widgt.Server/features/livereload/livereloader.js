@@ -8,7 +8,7 @@
     var ownSlug = segments.length > 1 ? segments[1] : null;
 
     var connection = new signalR.HubConnectionBuilder()
-        .withUrl("/hubs/widgt")
+        .withUrl("/hubs/widgt", { skipNegotiation: true, transport: signalR.HttpTransportType.WebSockets, withCredentials: false })
         .withAutomaticReconnect()
         .build();
 
