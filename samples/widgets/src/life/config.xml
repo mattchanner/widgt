@@ -15,5 +15,8 @@
   <icon src="icon.svg"/>
   <content src="index.html"/>
   <!-- Optional: with it, the board publishes life.state and obeys life.command; without it, it just plays. -->
-  <feature name="http://widgt.com/pubsub" required="false"/>
+  <feature name="http://widgt.com/pubsub" required="false">
+    <param name="publishes" value="life.state"/>
+    <param name="subscribes" value="life.command host.theme"/>
+  </feature>
 </widget>
