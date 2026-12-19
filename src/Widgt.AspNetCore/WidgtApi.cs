@@ -11,6 +11,7 @@ using Microsoft.Net.Http.Headers;
 using Widgt.Contracts;
 using Widgt.Core;
 using Widgt.Core.Deployment;
+using Widgt.Core.Features;
 using Widgt.Core.Localization;
 using Widgt.Core.Model;
 using Widgt.Core.Packaging;
@@ -179,7 +180,10 @@ public static class WidgtApi
             Height: localized.Height,
             StartFilePath: start is null ? null : WidgetFileUrl(options, model.Slug, start.Src),
             IconPath: icon is null ? null : WidgetFileUrl(options, model.Slug, icon.Src),
-            DeployedAt: localized.DeployedAt
+            DeployedAt: localized.DeployedAt,
+            PubSub: PubSubDeclaration.From(model.Widget) is { } pubSub
+                ? new PubSubDeclarationDto(pubSub.Publishes, pubSub.Subscribes, pubSub.Restricted)
+                : null
         );
     }
 

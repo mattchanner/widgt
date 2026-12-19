@@ -33,6 +33,35 @@ public class ServerTests(ServerFixture fixture) : IClassFixture<ServerFixture>
         return (await response.Content.ReadFromJsonAsync<DeploymentResultDto>())!;
     }
 
+    [Fact]
+    public async Task Lists_pubsub_declarations()
+    {
+        var deployed = await Deploy(
+            TestPackages.Simple(
+                "http://example.com/declares",
+                """
+                <feature name="http://widgt.com/pubsub" required="false">
+                  <param name="publishes" value="life.state"/>
+                  <param name="subscribes" value="life.command host.theme"/>
+                </feature>
+                """
+            )
+        );
+        var plain = await Deploy(TestPackages.Simple("http://example.com/no-pubsub"));
+
+        using var client = factory.CreateClient();
+        using var json = JsonDocument.Parse(await client.GetStringAsync("/api/widgt/" + deployed.Widget.Slug));
+        var pubSub = json.RootElement.GetProperty("pubSub");
+        Assert.Equal(["life.state"], pubSub.GetProperty("publishes").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(
+            ["life.command", "host.theme"],
+            pubSub.GetProperty("subscribes").EnumerateArray().Select(e => e.GetString())
+        );
+        Assert.True(pubSub.GetProperty("restricted").GetBoolean());
+        Assert.Equal(["life.state"], deployed.Widget.PubSub?.Publishes);
+        Assert.Null(plain.Widget.PubSub);
+    }
+
     private static async Task<JsonElement> Problem(HttpResponseMessage response)
     {
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
