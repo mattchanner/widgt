@@ -178,3 +178,4 @@ docs/_site/
 docs/api/*.yml
 docs/api/.manifest
 /_site/
+samples/Widgt.AppHost/.data/

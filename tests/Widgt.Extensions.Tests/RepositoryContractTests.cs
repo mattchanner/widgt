@@ -59,6 +59,54 @@ public sealed class PostgreSqlRepositoryTests(PostgreSqlFixture postgres)
     }
 }
 
+public sealed class PostgreSqlMigrationTests(PostgreSqlFixture postgres) : IClassFixture<PostgreSqlFixture>
+{
+    [Fact]
+    public async Task Instances_starting_together_both_migrate_an_empty_database()
+    {
+        Docker.Require();
+        for (var round = 0; round < 5; round++)
+        {
+            var database = "m" + Guid.NewGuid().ToString("n");
+            var connectionString = new Npgsql.NpgsqlConnectionStringBuilder(postgres.ConnectionString)
+            {
+                Database = database,
+            }.ConnectionString;
+            // As in Aspire: the database exists, empty, before the instances start.
+            await using (var admin = new Npgsql.NpgsqlConnection(postgres.ConnectionString))
+            {
+                await admin.OpenAsync();
+                await using var create = new Npgsql.NpgsqlCommand($"CREATE DATABASE \"{database}\"", admin);
+                await create.ExecuteNonQueryAsync();
+            }
+            var instances = Enumerable
+                .Range(0, 3)
+                .Select(_ =>
+                {
+                    var services = new ServiceCollection();
+                    services.AddWidgtPostgreSql(connectionString);
+                    return services.BuildServiceProvider();
+                })
+                .ToArray();
+
+            using var start = new ManualResetEventSlim();
+            var migrations = instances
+                .Select(i =>
+                    Task.Run(() =>
+                    {
+                        start.Wait();
+                        return i.MigrateWidgtDatabaseAsync();
+                    })
+                )
+                .ToArray();
+            start.Set();
+            await Task.WhenAll(migrations);
+
+            Assert.Empty(await instances[0].GetRequiredService<IWidgetRepository>().GetAllAsync());
+        }
+    }
+}
+
 public sealed class SqliteRepositoryTests : WidgetRepositoryContract, IDisposable
 {
     private readonly string directory = Directory.CreateTempSubdirectory("widgt-sqlite-").FullName;

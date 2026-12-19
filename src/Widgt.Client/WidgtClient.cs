@@ -92,7 +92,9 @@ public sealed class WidgtClient(HttpClient http, string? apiKey = null, string a
     }
 
     /// <summary>
-    /// Creates (but does not start) a hub connection that receives deployment notifications.
+    /// Creates (but does not start) a hub connection that receives deployment notifications. It connects over
+    /// WebSockets without SignalR's negotiate request, so it works behind a load balancer without sticky sessions;
+    /// <paramref name="configure"/> runs after these settings and can change them.
     /// </summary>
     /// <param name="serverRoot">The server root, for example <c>http://localhost:5000</c>.</param>
     /// <param name="deployed">Called with the widget id and slug when a widget is deployed.</param>
@@ -108,7 +110,13 @@ public sealed class WidgtClient(HttpClient http, string? apiKey = null, string a
     )
     {
         var connection = new HubConnectionBuilder()
-            .WithUrl(new Uri(serverRoot, hubPath), options => configure?.Invoke(options))
+            .WithUrl(new Uri(serverRoot, hubPath), options =>
+            {
+                // WebSockets straight away: negotiating first needs sticky sessions behind a load balancer.
+                options.SkipNegotiation = true;
+                options.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.WebSockets;
+                configure?.Invoke(options);
+            })
             .WithAutomaticReconnect()
             .Build();
 

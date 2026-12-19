@@ -77,7 +77,11 @@ From a browser, with the [SignalR JavaScript client](https://www.npmjs.com/packa
 
 ```js
 const hub = new signalR.HubConnectionBuilder()
-  .withUrl(`${server}/hubs/widgt`, { withCredentials: false })
+  .withUrl(`${server}/hubs/widgt`, {
+    skipNegotiation: true,
+    transport: signalR.HttpTransportType.WebSockets,
+    withCredentials: false,
+  })
   .withAutomaticReconnect()
   .build();
 
@@ -88,9 +92,11 @@ await hub.start();
 
 Reload a frame by setting its `src` again with a new query string, so the browser doesn't use its cached copy. The
 hub is covered by the same CORS origins as the API. `withCredentials: false` is needed when the origins differ,
-because Widgt's CORS policy doesn't allow credentials.
+because Widgt's CORS policy doesn't allow credentials. `skipNegotiation` with the WebSockets transport connects in one
+request, so it works behind a load balancer without sticky sessions (see
+[More than one instance](deployment.md#more-than-one-instance)).
 
-From .NET, `WidgtClient.CreateHubConnection` builds the same connection:
+From .NET, `WidgtClient.CreateHubConnection` builds the same connection, also over WebSockets without negotiating:
 
 ```csharp
 var hub = WidgtClient.CreateHubConnection(

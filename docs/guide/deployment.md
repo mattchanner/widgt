@@ -35,7 +35,8 @@ orchestrator's readiness probe at it.
 
 Set `OTEL_EXPORTER_OTLP_ENDPOINT` to an OpenTelemetry collector and the server sends it traces, metrics and logs over
 OTLP: its own, ASP.NET Core's (every request, Kestrel's connections) and Widgt's. Without it the server sends nothing.
-The service is named `widgt`; the other standard `OTEL_*` variables, such as `OTEL_EXPORTER_OTLP_HEADERS`, work too.
+The service is named `widgt` unless `OTEL_SERVICE_NAME` names it (Aspire sets it to each resource's name); the other
+standard `OTEL_*` variables, such as `OTEL_EXPORTER_OTLP_HEADERS`, work too.
 
 To try it, run the standalone Aspire dashboard and point the server at it:
 
@@ -94,8 +95,22 @@ the new revision from blob storage, usually within a second. Each instance also 
 instance that missed a notice catches up. Each instance still serves widget files from its own disk, so serving
 never waits on blob storage.
 
-**Turn on sticky sessions** (session affinity) at the load balancer. A SignalR client negotiates with one request and
-then connects with another, and both must reach the same instance.
+The load balancer doesn't need sticky sessions for Widgt's own hub clients (`<widgt-widget>`, `WidgtClient`, the
+server's gallery page, the dashboard sample, live reload): they connect with WebSockets straight away, skipping SignalR's negotiate request, so
+one request does it all. It must pass WebSockets through. A SignalR client of your own that negotiates first does need
+sticky sessions, or the same `skipNegotiation` and WebSockets settings.
+
+### Try it locally with Aspire
+
+[`samples/Widgt.AppHost`](https://github.com/mattchanner/widgt/tree/master/samples/Widgt.AppHost) starts two servers
+behind a load balancer, with PostgreSQL, Azurite and Redis in containers, the dashboard sample and the sample
+widgets, using one command:
+
+```bash
+dotnet run --project samples/Widgt.AppHost
+```
+
+Its README lists what to try. It opens management to anyone, so it's for your own machine only.
 
 ### Moving an existing server to several instances
 

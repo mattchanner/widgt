@@ -21,34 +21,77 @@ internal static class DeployCommand
 
     public static Command Create(Func<Uri, HttpClient> httpClients)
     {
-        var path = new Argument<string>("path") { Description = "A widget folder (with config.xml) or a .wgt file." };
-        var (server, apiKey) = ServerOptions();
-        var json = new Option<bool>("--json") { Description = "Print the result as JSON." };
-        var command = new Command("deploy", "Check a widget, then deploy it to a Widgt server.")
+        var paths = new Argument<string[]>("paths")
         {
-            path,
+            Description =
+                "Widget folders (with config.xml) or .wgt files. A file name can be a pattern, such as widgets/*.wgt.",
+            Arity = ArgumentArity.OneOrMore,
+        };
+        var (server, apiKey) = ServerOptions();
+        var json = new Option<bool>("--json") { Description = "Print each result as a line of JSON." };
+        var skipExisting = new Option<bool>("--skip-existing")
+        {
+            Description = "Leave a widget alone when the same version is already deployed.",
+        };
+        var command = new Command("deploy", "Check widgets, then deploy them to a Widgt server.")
+        {
+            paths,
             server,
             apiKey,
             json,
+            skipExisting,
         };
         command.SetAction(
             async (result, cancellationToken) =>
             {
+                var output = result.InvocationConfiguration.Output;
                 var error = result.InvocationConfiguration.Error;
                 var target = await TargetAsync(result, server, apiKey, httpClients, error);
                 if (target is null)
                     return ExitCodes.Refused;
-                return await DeployAsync(
-                    result.GetRequiredValue(path),
-                    target,
-                    result.InvocationConfiguration.Output,
-                    error,
-                    result.GetValue(json),
-                    cancellationToken
-                );
+
+                // Each widget is deployed whatever happened to the ones before it; the worst outcome is the exit code.
+                var exitCode = ExitCodes.Success;
+                foreach (var pattern in result.GetRequiredValue(paths))
+                {
+                    var matches = Expand(pattern);
+                    if (matches.Count == 0)
+                    {
+                        await error.WriteLineAsync($"Nothing matches {pattern}.");
+                        exitCode = Math.Max(exitCode, ExitCodes.Refused);
+                        continue;
+                    }
+                    foreach (var path in matches)
+                    {
+                        var code = await DeployAsync(
+                            path,
+                            target,
+                            output,
+                            error,
+                            result.GetValue(json),
+                            cancellationToken,
+                            result.GetValue(skipExisting)
+                        );
+                        exitCode = Math.Max(exitCode, code);
+                    }
+                }
+                return exitCode;
             }
         );
         return command;
+    }
+
+    /// <summary>The paths a command-line argument names: itself, or the files its file-name pattern matches.</summary>
+    private static List<string> Expand(string pattern)
+    {
+        var name = Path.GetFileName(pattern);
+        if (name.IndexOfAny(['*', '?']) < 0)
+            return [pattern];
+        var directory = Path.GetDirectoryName(pattern);
+        directory = string.IsNullOrEmpty(directory) ? "." : directory;
+        return Directory.Exists(directory)
+            ? [.. Directory.EnumerateFileSystemEntries(directory, name).Order(StringComparer.Ordinal)]
+            : [];
     }
 
     /// <summary>The <c>--server</c> and <c>--api-key</c> options, shared with <c>watch</c>.</summary>
@@ -100,7 +143,8 @@ internal static class DeployCommand
         TextWriter output,
         TextWriter error,
         bool json,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool skipExisting = false
     )
     {
         var label = Report.Label(path);
@@ -121,6 +165,19 @@ internal static class DeployCommand
             else
                 await Report.WriteAsync(label, outcome, output, error);
             return ExitCodes.Refused;
+        }
+
+        if (skipExisting && outcome.Widget is { } widget)
+        {
+            var existing = await ExistingVersionAsync(widget.Slug, target, cancellationToken);
+            if (existing is not null && existing == (widget.Version ?? ""))
+            {
+                if (json)
+                    await output.WriteLineAsync(Json(false, widget.WidgetId, widget.Slug, widget.Version, [], []));
+                else
+                    await output.WriteLineAsync($"Skipped {label} ({widget.Version} is already deployed)");
+                return ExitCodes.Success;
+            }
         }
 
         var (exitCode, deployed, problem) = await SendAsync(path, label, target, cancellationToken);
@@ -216,6 +273,36 @@ internal static class DeployCommand
             )
         {
             return (ExitCodes.Unreachable, null, $"Could not reach {server}: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// The version of the widget the server has under <paramref name="slug"/>, "" when it has no version, or null when
+    /// it has none (or can't say: then the deploy goes ahead and reports any problem).
+    /// </summary>
+    private static async Task<string?> ExistingVersionAsync(
+        string slug,
+        DeployTarget target,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            using var http = target.HttpClients(target.Server);
+            var client = new WidgtClient(
+                http,
+                target.ApiKey,
+                target.Server.AbsolutePath.TrimEnd('/') + WidgtProtocol.DefaultApiPath
+            );
+            var widget = await client.GetWidgetAsync(slug, cancellationToken);
+            return widget is null ? null : widget.Version ?? "";
+        }
+        catch (Exception ex)
+            when (ex is HttpRequestException or WidgtApiException or JsonException or NotSupportedException
+                || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested)
+            )
+        {
+            return null;
         }
     }
 

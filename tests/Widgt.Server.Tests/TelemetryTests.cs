@@ -146,4 +146,33 @@ public sealed class TelemetryExportTests
         Assert.NotNull(exporting.Services.GetService<OpenTelemetry.Trace.TracerProvider>());
         Assert.NotNull(exporting.Services.GetService<OpenTelemetry.Metrics.MeterProvider>());
     }
+
+    [Fact]
+    public void The_service_is_called_widgt_by_default()
+    {
+        Assert.Equal("widgt", ServiceName(null));
+    }
+
+    [Fact]
+    public void A_service_name_from_the_host_wins()
+    {
+        // Aspire names each server after its resource, so the dashboard can tell widgt-a from widgt-b.
+        Assert.Equal("widgt-a", ServiceName("widgt-a"));
+    }
+
+    private static string? ServiceName(string? configured)
+    {
+        using var factory = new WidgtServerFactory();
+        using var exporting = factory.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:4317");
+            if (configured is not null)
+                b.UseSetting("OTEL_SERVICE_NAME", configured);
+        });
+        var tracing = exporting.Services.GetRequiredService<OpenTelemetry.Trace.TracerProvider>();
+        return OpenTelemetry
+                .ProviderExtensions.GetResource(tracing)
+                .Attributes.FirstOrDefault(a => a.Key == "service.name")
+                .Value as string;
+    }
 }
