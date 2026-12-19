@@ -117,6 +117,33 @@ public abstract class WidgetRepositoryContract
         Assert.Single(await repository.GetAllAsync());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Simultaneous_upserts_of_one_slug_all_succeed(bool exists)
+    {
+        var repository = await CreateAsync();
+        if (exists)
+            await repository.UpsertAsync(Sample());
+
+        // Two instances saving the same widget at once: neither save may fail, and one of them wins whole.
+        var saves = Enumerable
+            .Range(0, 4)
+            .Select(i =>
+            {
+                var widget = Sample();
+                widget.Version = "v" + i;
+                return Task.Run(() => repository.UpsertAsync(widget));
+            })
+            .ToArray();
+        await Task.WhenAll(saves);
+
+        var all = await repository.GetAllAsync();
+        var winner = Assert.Single(all);
+        Assert.StartsWith("v", winner.Version);
+        Assert.Equal(2, winner.Names.Count);
+    }
+
     [Fact]
     public async Task Get_all_returns_every_widget()
     {

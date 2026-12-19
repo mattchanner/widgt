@@ -165,11 +165,43 @@ public sealed class TwoInstanceTests(AzuriteFixture azurite, RedisFixture redis,
     }
 
     [Fact]
+    public async Task The_other_instance_tells_its_clients_once_it_serves_the_new_files()
+    {
+        var (first, second) = Start();
+        var one = await first.CreateWidgtClient().DeployAsync(Package("1.0", "old files"), "w.wgt");
+        await EventuallyServesAsync(second, one.Widget.StartFilePath!, "old files");
+
+        using var reader = second.CreateClient();
+        var events = new System.Collections.Concurrent.ConcurrentQueue<Task<string>>();
+        await using var connection = WidgtClient.CreateHubConnection(
+            second.Server.BaseAddress,
+            (_, _) => events.Enqueue(reader.GetStringAsync(one.Widget.StartFilePath)),
+            (_, _) => { },
+            configure: options =>
+            {
+                options.HttpMessageHandlerFactory = _ => second.Server.CreateHandler();
+                options.Transports = HttpTransportType.LongPolling;
+            }
+        );
+        await connection.StartAsync();
+
+        await first.CreateWidgtClient().DeployAsync(Package("2.0", "new files"), "w.wgt");
+
+        var deadline = DateTime.UtcNow + Patience;
+        while (events.IsEmpty && DateTime.UtcNow < deadline)
+            await Task.Delay(50);
+        await Task.Delay(1000); // Time for a second, duplicate notice to arrive, if one were sent.
+        var page = Assert.Single(events);
+        Assert.Contains("new files", await page);
+    }
+
+    [Fact]
     public async Task Rollback_on_the_other_instance()
     {
         var (first, second) = Start();
         var one = await first.CreateWidgtClient().DeployAsync(Package("1.0", "version one"), "w.wgt");
         var two = await first.CreateWidgtClient().DeployAsync(Package("2.0", "version two"), "w.wgt");
+        await EventuallyServesAsync(second, one.Widget.StartFilePath!, "version two");
         Assert.Equal(one.Widget.Revision, two.ReplacedVersionId);
 
         var versions = await second.CreateWidgtClient().GetVersionsAsync(one.Widget.Slug);

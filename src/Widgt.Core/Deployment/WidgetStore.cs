@@ -226,6 +226,19 @@ public sealed partial class WidgetStore
         [.. Directory.EnumerateDirectories(Root).Select(Path.GetFileName).OfType<string>().Where(IsValidSlug)];
 
     /// <summary>When a version id (a revision) was made, or <see cref="DateTimeOffset.MinValue"/> for another shape.</summary>
+    /// <summary>
+    /// True for a version id or revision in the form Widgt makes them (<c>yyyyMMdd'T'HHmmssfff'Z'</c>, optionally
+    /// <c>-N</c>), so an id from a request can't name anything else in a store.
+    /// </summary>
+    public static bool IsRevision(string? id) =>
+        id is not null
+        && System.Text.RegularExpressions.Regex.IsMatch(
+            id,
+            @"\A[0-9]{8}T[0-9]{9}Z(-[0-9]{1,9})?\z",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant
+        )
+        && ParseVersionTime(id) != DateTimeOffset.MinValue;
+
     internal static DateTimeOffset ParseVersionTime(string versionId) =>
         DateTimeOffset.TryParseExact(
             versionId.Split('-')[0],

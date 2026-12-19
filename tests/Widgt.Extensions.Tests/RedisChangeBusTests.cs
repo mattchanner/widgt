@@ -171,6 +171,42 @@ public sealed class RedisChangeBusTests(RedisFixture redis) : IClassFixture<Redi
         Assert.Empty(received);
     }
 
+    [Fact]
+    public async Task An_instance_that_starts_before_redis_listens_once_redis_is_up()
+    {
+        Docker.Require();
+        // A Redis that isn't running yet, on a port we know before it starts.
+        int port;
+        using (var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0))
+        {
+            probe.Start();
+            port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+        }
+        await using var late = new RedisBuilder("redis:7.4-alpine").WithPortBinding(port, 6379).Build();
+        var configuration = ConfigurationOptions.Parse($"127.0.0.1:{port}");
+        configuration.AbortOnConnectFail = false;
+        configuration.ConnectRetry = 1;
+        var early = await ConnectionMultiplexer.ConnectAsync(configuration);
+        connections.Add(early);
+        var bus = new RedisWidgetChangeBus(early, prefix);
+        var (handler, first) = Listener();
+        using var _ = bus.Subscribe(handler);
+        await Task.Delay(500); // Let the first attempt to listen fail.
+
+        await late.StartAsync();
+        var other = await ConnectionMultiplexer.ConnectAsync($"127.0.0.1:{port}");
+        connections.Add(other);
+        var sender = new RedisWidgetChangeBus(other, prefix);
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while (!first.IsCompleted && DateTime.UtcNow < deadline)
+        {
+            await sender.PublishAsync("e-w", "r", default);
+            await Task.Delay(250);
+        }
+
+        Assert.Equal("e-w", await first.WaitAsync(TimeSpan.FromSeconds(1)));
+    }
+
     public async ValueTask DisposeAsync()
     {
         foreach (var connection in connections)

@@ -119,6 +119,22 @@ public sealed class AzureBlobArchiveTests(AzuriteFixture azurite) : IClassFixtur
         Assert.Single(await archive.ListAsync("e-w2", default));
     }
 
+    [Theory]
+    [InlineData("../e-other/20260101T000000000Z")]
+    [InlineData("a/b")]
+    [InlineData("..")]
+    [InlineData("")]
+    public async Task A_revision_that_is_not_a_plain_name_is_refused(string revision)
+    {
+        var archive = NewArchive();
+        await archive.PutAsync("e-other", "20260101T000000000Z", Zip("other widget"), default);
+
+        Assert.Null(await archive.OpenAsync("e-w", revision, default));
+        await Assert.ThrowsAsync<ArgumentException>(() => archive.PutAsync("e-w", revision, Zip("x"), default));
+        await archive.DeleteAsync("e-w", revision, default);
+        Assert.Single(await archive.ListAsync("e-other", default));
+    }
+
     [Fact]
     public async Task Open_a_missing_revision_is_null()
     {

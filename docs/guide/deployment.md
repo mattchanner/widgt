@@ -71,6 +71,8 @@ scripts write with `Log`.
 - **Leave `SeedDirectory` empty** and `AllowAnonymousManagement` off. Both are for development.
 - **Decide on scripting.** `Widgt:Scripting:Smolt` is off by default.
 - **Back up `/app/data`**. The database and the widget files go together: restore both from the same point in time.
+  With [more than one instance](#more-than-one-instance), back up the PostgreSQL database and the blob container
+  instead: every instance rebuilds its own files from them.
 
 ## More than one instance
 
@@ -94,6 +96,15 @@ never waits on blob storage.
 
 **Turn on sticky sessions** (session affinity) at the load balancer. A SignalR client negotiates with one request and
 then connects with another, and both must reach the same instance.
+
+### Moving an existing server to several instances
+
+The new PostgreSQL database starts empty, and widgets deployed before the switch aren't in blob storage. After
+switching, **deploy each widget again** through any instance. Until then, an instance keeps serving the widgets it
+already had on its own disk (it logs a warning for each), but other instances don't have them. Versions archived
+before the switch aren't carried over: the version list starts with the first deploy after it.
+
+### Deploying the same widget at once
 
 Two deploys of the same widget at the same moment on different instances both succeed: the one saved last wins, the
 other is kept as an archived version, and every instance ends up serving the winner.
